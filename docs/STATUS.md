@@ -11,7 +11,8 @@ Atualizado em 2026-12-19.
 - Malha WebRTC P2P entre os participantes; PeerJS Cloud usado somente para sinalização.
 - Grade de vídeos com prévia local e transmissões remotas.
 - Android permanece watch-only.
-- Captura solicita 1080p/60 e áudio de sistema quando disponível.
+- Captura solicita 1080p/60; para janela, solicita áudio do aplicativo via windowAudio quando o navegador/sistema suportar.
+- Preferência de captura de movimento e adaptação automática 60→45→30 FPS sob pressão de codificação, com recuperação gradual.
 - Diagnóstico local e métricas iniciais.
 - Testes unitários para IDs, histórico e limite de participantes.
 - CI e deploy automáticos pelo GitHub Actions.
@@ -22,6 +23,7 @@ Atualizado em 2026-12-19.
 - Sem TURN/SFU: redes com NAT simétrico, firewall restritivo ou UDP bloqueado podem impedir conexão.
 - Cada transmissor envia seu fluxo diretamente aos outros dois participantes. O consumo de upload aumenta com o número de transmissões ativas.
 - 1080p60 é solicitado, não garantido. Depende do navegador, hardware e rede.
+- Áudio de aplicativo em janela depende do suporte do Chrome/Windows e da opção selecionada no seletor; a web não garante isolamento em todos os navegadores.
 
 ## Validação pendente
 - CI e build da versão de malha.
