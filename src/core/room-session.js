@@ -63,10 +63,9 @@ export class RoomSession {
       } catch (error) {
         candidate.destroy();
         lastError = error;
-        if (error?.type !== "unavailable-id") {
-          if (error?.type === "network" || error?.type === "socket-error") throw new Error("Falha ao conectar ao serviço gratuito de sinalização. Verifique sua internet.");
-          if (error?.type !== "unavailable-id" && !String(error?.message || "").includes("Tempo esgotado")) throw error;
-        }
+        if (error?.type === "unavailable-id") continue;
+        if (error?.type === "network" || error?.type === "socket-error") throw new Error("Falha ao conectar ao serviço gratuito de sinalização. Verifique sua internet.");
+        throw error;
       }
     }
     if (!this.peer) {
@@ -126,7 +125,7 @@ export class RoomSession {
     if (!this.peer || this.closed) return;
     const targetId = this.slotId(slot);
     if (this.connections.has(targetId)) return;
-    const connection = this.peer.connect(targetId, { reliable: true, serialization: "json" });
+    const connection = this.peer.connect(targetId, { reliable: true, serialization: "json", metadata: { initiatorSlot: this.slot } });
     this.handleConnection(connection, true);
   }
 
@@ -135,9 +134,12 @@ export class RoomSession {
     if (!peerId || peerId === this.peer?.id) return;
     const existing = this.connections.get(peerId);
     if (existing) {
-      const currentId = String(existing.connectionId || "");
-      const incomingId = String(connection.connectionId || "");
-      if (currentId && incomingId && incomingId < currentId) {
+      const currentInitiator = Number(existing.metadata?.initiatorSlot);
+      const incomingInitiator = Number(connection.metadata?.initiatorSlot);
+      const preferredInitiator = Math.min(this.slot, this.slotFromId(peerId));
+      const currentPreferred = currentInitiator === preferredInitiator;
+      const incomingPreferred = incomingInitiator === preferredInitiator;
+      if (incomingPreferred && !currentPreferred) {
         existing.close();
         this.connections.set(peerId, connection);
       } else {
@@ -327,7 +329,9 @@ export class RoomSession {
         const elapsed = previous ? (video.timestamp - previous.timestamp) / 1000 : 0;
         const frameField = video.type === "inbound-rtp" ? "framesDecoded" : "framesEncoded";
         const fps = previous && elapsed > 0 ? Math.max(0, (video[frameField] - previous[frameField]) / elapsed) : null;
-        const encodeMs = video.type === "outbound-rtp" && previous && video.framesEncoded > previous.framesEncoded
+        const encodeMs = video.type === "outbound-rtp" && previous &&
+          Number.isFinite(video.totalEncodeTime) && Number.isFinite(previous.totalEncodeTime) &&
+          video.framesEncoded > previous.framesEncoded
           ? (video.totalEncodeTime - previous.totalEncodeTime) * 1000 / (video.framesEncoded - previous.framesEncoded) : null;
         const rtt = pair?.currentRoundTripTime == null ? null : pair.currentRoundTripTime * 1000;
         this.onStats({ role: video.type === "outbound-rtp" ? "transmitter" : "viewer", fps, encodeMs, rtt, loss: null });
