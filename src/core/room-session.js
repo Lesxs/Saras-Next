@@ -229,7 +229,14 @@ export class RoomSession {
     if (!this.peer || this.closed || this.slot >= this.slotFromId(peerId)) return;
     if (this.outgoingCalls.has(peerId) && !replace) return;
     if (this.outgoingCalls.has(peerId)) this.outgoingCalls.get(peerId).close();
-    const outgoingStream = this.localStream || this.createReceiveOnlyStream();
+    let outgoingStream;
+    try {
+      outgoingStream = this.localStream || this.createReceiveOnlyStream();
+    } catch (error) {
+      this.onStatus(error?.message || "Não foi possível preparar a recepção de vídeo neste navegador.", "error");
+      this.diagnostics?.record("ROOM_RECEIVE_ONLY_UNAVAILABLE", { message: error?.message || "Falha ao criar faixa de recepção" });
+      return;
+    }
     const call = this.peer.call(peerId, outgoingStream, {
       metadata: { room: true, roomSlot: this.slot, receiveOnly: !this.localStream }
     });
