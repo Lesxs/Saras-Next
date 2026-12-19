@@ -30,6 +30,7 @@ function renderSavedRooms() {
     use.className = "saved-room-open";
     use.textContent = room.code;
     use.addEventListener("click", () => {
+      if (session) return status("Saia da sala atual antes de trocar de código.", "warning");
       $("room-code").value = room.code;
       status("Código carregado. Entre para abrir a sala.");
     });
@@ -150,13 +151,15 @@ async function enterRoom() {
   if (code.length < 6) return status("Informe um código de sala com pelo menos 6 caracteres.", "error");
   if (session) return status("Você já está conectado a uma sala.", "warning");
   $("enter-room").disabled = true;
+  let next = null;
   try {
     status("Conectando e procurando uma vaga na sala…");
-    const next = createSession();
+    next = createSession();
     await next.joinRoom(await roomPeerId(code), "Participante");
     session = next;
     $("room-code").value = code;
     $("room-code").readOnly = true;
+    $("generate-room").disabled = true;
     $("enter-room").classList.add("hidden");
     $("leave-room").classList.remove("hidden");
     $("copy-room").classList.remove("hidden");
@@ -166,7 +169,7 @@ async function enterRoom() {
     $("share-description").textContent = "Até três pessoas podem compartilhar a tela ao mesmo tempo. Todos os participantes podem assistir.";
     rememberRoom(code);
   } catch (error) {
-    await session?.close();
+    await next?.close();
     session = null;
     $("enter-room").disabled = false;
     status(error?.message || "Não foi possível entrar na sala.", "error");
@@ -227,6 +230,7 @@ async function leaveRoom() {
   $("local-preview-wrap").classList.add("hidden");
   $("room-live").classList.add("hidden");
   $("room-code").readOnly = false;
+  $("generate-room").disabled = false;
   $("enter-room").classList.remove("hidden");
   $("enter-room").disabled = false;
   $("leave-room").classList.add("hidden");
