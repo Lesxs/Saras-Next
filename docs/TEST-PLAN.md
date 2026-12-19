@@ -25,6 +25,10 @@
 ## Fase 3 — Hardware/FPS
 Executar no Ryzen 7 5700X + RX 6700 XT e no PC com RTX 4070:
 - [ ] 1080p60 em janela e em jogo.
+- [ ] No Chrome 141+ / Windows 11 compatível, compartilhar janela e marcar áudio do aplicativo; confirmar que áudio de outros apps não entra.
+- [ ] Confirmar aviso quando a captura de janela retornar sem faixa de áudio.
+- [ ] Sob carga de jogo, observar ajuste automático 60→45→30 FPS e recuperação gradual após estabilização.
+- [ ] Comparar FPS do jogo com transmissão desligada, ligada a 60 FPS e após adaptação.
 - [ ] 720p60 e 1080p30.
 - [ ] Comparar FPS capturado, codificado, recebido e decodificado.
 - [ ] Medir encode ms/frame, RTT, jitter, perda e freezes.
