@@ -241,11 +241,18 @@ export class RoomSession {
       this.diagnostics?.record("ROOM_MEDIA_NEGOTIATION_UNAVAILABLE", { message: error?.message || "Falha ao preparar mídia" });
       return;
     }
-    const call = this.peer.call(peerId, outgoingStream, {
-      metadata: { room: true, roomSlot: this.slot, receiveOnly: !this.localStream }
-    });
-    if (!this.localStream) this.dummyStreams.set(peerId, outgoingStream);
+    let call;
+    try {
+      call = this.peer.call(peerId, outgoingStream, {
+        metadata: { room: true, roomSlot: this.slot, receiveOnly: !this.localStream }
+      });
+    } catch (error) {
+      this.cleanupDummyMedia(peerId);
+      this.onStatus(error?.message || "Não foi possível negociar a mídia com um participante.", "error");
+      return;
+    }
     if (!call) {
+      this.cleanupDummyMedia(peerId);
       this.onStatus("Não foi possível negociar a mídia com um participante.", "error");
       return;
     }
@@ -302,6 +309,7 @@ export class RoomSession {
 
   attachOutgoingCall(peerId, call) {
     this.outgoingCalls.set(peerId, call);
+    const callDummyStream = this.dummyStreams.get(peerId);
     call.on("stream", stream => {
       if (!stream.getTracks().length || !this.participants.get(peerId)?.broadcasting) return;
       this.diagnostics?.record("ROOM_REMOTE_STREAM_RECEIVED", { slot: this.slotFromId(peerId) });
@@ -309,7 +317,7 @@ export class RoomSession {
     });
     call.on("close", () => {
       if (this.outgoingCalls.get(peerId) === call) this.outgoingCalls.delete(peerId);
-      this.cleanupDummyMedia(peerId);
+      if (this.dummyStreams.get(peerId) === callDummyStream) this.cleanupDummyMedia(peerId);
       this.onStreamEnded(peerId);
     });
     call.on("error", error => this.diagnostics?.record("ROOM_OUTGOING_CALL_ERROR", { message: error?.message || "Erro ao receber mídia" }));
