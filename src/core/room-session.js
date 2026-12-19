@@ -88,6 +88,12 @@ export class RoomSession {
       if (slot === this.slot) continue;
       this.connectToSlot(slot);
     }
+    this.discoveryTimer = setInterval(() => {
+      if (this.closed || !this.peer) return;
+      for (let slot = 0; slot < MAX_ROOM_PARTICIPANTS; slot++) {
+        if (slot !== this.slot) this.connectToSlot(slot);
+      }
+    }, 6500);
     this.startStats();
     this.onStatus("Você entrou na sala. Pode compartilhar sua tela ou assistir aos outros.", "success");
     return { slot: this.slot, peerId: this.peer.id };
@@ -150,7 +156,14 @@ export class RoomSession {
       this.connections.set(peerId, connection);
     }
 
+    const pendingTimer = outgoing ? setTimeout(() => {
+      if (!connection.open && this.connections.get(peerId) === connection) {
+        this.connections.delete(peerId);
+        connection.close();
+      }
+    }, 5000) : null;
     connection.on("open", () => {
+      if (pendingTimer) clearTimeout(pendingTimer);
       if (this.connections.get(peerId) !== connection) return;
       this.sendPresence(connection);
       this.diagnostics?.record("ROOM_PEER_CONNECTED", { slot: this.slotFromId(peerId) });
@@ -189,16 +202,22 @@ export class RoomSession {
         broadcasting: Boolean(message.broadcasting), local: false
       });
       this.emitParticipants();
-      if (message.broadcasting) this.requestRemoteStream(peerId);
-      if (this.localStream) this.callWithStream(peerId);
+      if (message.broadcasting || this.localStream) {
+        if (this.localStream) this.callWithStream(peerId);
+        else this.requestRemoteStream(peerId);
+      }
       this.diagnostics?.record("ROOM_PARTICIPANT_PRESENT", { slot, broadcasting: Boolean(message.broadcasting) });
     } else if (message.type === "broadcast-state") {
       const participant = this.participants.get(peerId);
       if (participant) {
         participant.broadcasting = Boolean(message.broadcasting);
         this.emitParticipants();
-        if (message.broadcasting) this.requestRemoteStream(peerId);
-        else this.onStreamEnded(peerId);
+        if (message.broadcasting) {
+          if (this.localStream) this.callWithStream(peerId);
+          else this.requestRemoteStream(peerId);
+        } else {
+          this.onStreamEnded(peerId);
+        }
       }
     } else if (message.type === "leave") {
       this.removeParticipant(peerId);
@@ -211,7 +230,7 @@ export class RoomSession {
 
   requestRemoteStream(peerId) {
     if (!this.peer || this.closed || this.outgoingCalls.has(peerId)) return;
-    const call = this.peer.call(peerId, new MediaStream(), { metadata: { room: true, receiveOnly: true } });
+    const call = this.peer.call(peerId, this.localStream || new MediaStream(), { metadata: { room: true, receiveOnly: !this.localStream } });
     if (!call) return;
     this.attachOutgoingCall(peerId, call);
   }
@@ -288,6 +307,9 @@ export class RoomSession {
     for (const connection of this.connections.values()) {
       if (connection.open) connection.send({ type: "broadcast-state", broadcasting: false });
     }
+    for (const [peerId, participant] of this.participants) {
+      if (peerId !== this.peer?.id && participant.broadcasting) this.requestRemoteStream(peerId);
+    }
     this.emitParticipants();
     this.diagnostics?.record("ROOM_BROADCAST_STOPPED");
     this.onStatus("Sua transmissão foi encerrada. Você continua na sala.", "success");
@@ -346,6 +368,7 @@ export class RoomSession {
     if (this.closed) return;
     this.closed = true;
     clearInterval(this.statsTimer);
+    clearInterval(this.discoveryTimer);
     await this.stopBroadcast();
     for (const connection of this.connections.values()) {
       try { if (connection.open) connection.send({ type: "leave" }); } catch {}
