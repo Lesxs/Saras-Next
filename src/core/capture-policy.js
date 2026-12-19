@@ -12,8 +12,8 @@ export class CaptureLoadController {
       return null;
     }
     const healthy = qualityLimitationReason === "none" &&
-      (!Number.isFinite(encodeMs) || encodeMs <= 8) &&
-      (!Number.isFinite(fps) || fps >= this.currentFps * 0.85);
+      Number.isFinite(encodeMs) && encodeMs <= 8 &&
+      Number.isFinite(fps) && fps >= this.currentFps * 0.85;
     this.pressureSamples = 0;
     if (!healthy) { this.healthySamples = 0; return null; }
     this.healthySamples += 1;
