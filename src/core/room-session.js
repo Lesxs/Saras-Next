@@ -468,9 +468,13 @@ export class RoomSession {
             encodeMs,
             fps: Number.isFinite(video.framesPerSecond) ? video.framesPerSecond : fps
           };
+          const observationIsCpuLimited = observation.qualityLimitationReason === "cpu";
+          const currentIsCpuLimited = captureObservation?.qualityLimitationReason === "cpu";
           if (!captureObservation ||
-              observation.qualityLimitationReason === "cpu" ||
-              (Number.isFinite(observation.encodeMs) && observation.encodeMs > (captureObservation.encodeMs ?? -1))) {
+              (observationIsCpuLimited && !currentIsCpuLimited) ||
+              (observationIsCpuLimited === currentIsCpuLimited &&
+               Number.isFinite(observation.encodeMs) &&
+               observation.encodeMs > (captureObservation.encodeMs ?? -1))) {
             captureObservation = observation;
           }
         }
