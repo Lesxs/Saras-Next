@@ -181,20 +181,30 @@ async function startBroadcast() {
   if (!navigator.mediaDevices?.getDisplayMedia) return status("Captura indisponível. Abra o site por HTTPS em um navegador compatível.", "error");
   $("start-host").disabled = true;
   try {
-    status("Aguardando você selecionar a tela ou janela…");
+    status("Selecione a janela do jogo e, no seletor do Chrome, marque também o áudio do aplicativo quando essa opção aparecer.");
     localStream = await navigator.mediaDevices.getDisplayMedia({
       video: { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 60, max: 60 } },
-      audio: true
+      audio: true,
+      windowAudio: "window",
+      systemAudio: "exclude"
     });
     $("local-preview").srcObject = localStream;
     $("local-preview-wrap").classList.remove("hidden");
     const track = localStream.getVideoTracks()[0];
+    if (track && "contentHint" in track) track.contentHint = "motion";
     track?.addEventListener("ended", stopBroadcast, { once: true });
     const settings = track?.getSettings?.() || {};
+    const audioTracks = localStream.getAudioTracks();
     diagnostics.record("CAPTURE_STARTED", {
       width: settings.width || null, height: settings.height || null,
-      frameRate: settings.frameRate || null, audioTracks: localStream.getAudioTracks().length
+      frameRate: settings.frameRate || null, displaySurface: settings.displaySurface || null,
+      audioTracks: audioTracks.length, audioRequested: true,
+      windowAudioPreference: "window", systemAudioPreference: "exclude",
+      videoContentHint: track?.contentHint || null
     });
+    if (settings.displaySurface === "window" && audioTracks.length === 0) {
+      status("A janela foi capturada, mas o navegador não forneceu áudio do aplicativo. Verifique o suporte do Chrome/Windows e a opção de áudio no seletor.", "warning");
+    }
     await session.startBroadcast(localStream);
     $("start-host").classList.add("hidden");
     $("stop-host").classList.remove("hidden");
