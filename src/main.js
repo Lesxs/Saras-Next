@@ -22,6 +22,11 @@ function setMode(mode) {
   }
 }
 document.querySelectorAll(".tab").forEach(button => button.addEventListener("click", () => setMode(button.dataset.mode)));
+const ANDROID_WATCH_ONLY = /Android/i.test(navigator.userAgent);
+if (ANDROID_WATCH_ONLY) {
+  $("tab-transmit").classList.add("hidden");
+  setMode("watch");
+}
 
 function updateMetrics(data) {
   $("metrics").classList.remove("hidden");
