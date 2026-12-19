@@ -117,3 +117,11 @@ input::placeholder{color:#746980}
 .stream-caption i{width:6px;height:6px;border-radius:50%;background:#c194ff;box-shadow:0 0 9px #c194ff;flex:none}
 .local-tile{border-color:rgba(185,140,255,.42)}
 @media(max-width:600px){.stream-grid{grid-template-columns:1fr}.participant{gap:6px;padding:7px 8px}.participant small{font-size:6px}}
+
+/* Saras Next — assinatura visual da marca */
+.brand-next{gap:12px;min-width:0}
+.brand-emblem{display:grid;place-items:center;width:43px;height:43px;flex:none;border:1px solid rgba(199,157,255,.42);border-radius:14px;background:linear-gradient(145deg,rgba(182,128,255,.2),rgba(89,48,143,.13));box-shadow:inset 0 1px rgba(255,255,255,.16),0 0 28px rgba(160,100,245,.2),0 8px 24px rgba(0,0,0,.18)}
+.brand-emblem svg{display:block;width:34px;height:34px;filter:drop-shadow(0 0 7px rgba(190,143,255,.32))}
+.brand-next .brand-name{font:800 21px/1 Manrope,sans-serif;letter-spacing:-.055em;color:#f7f0ff;text-transform:none;text-shadow:0 0 22px rgba(190,143,255,.15)}
+.brand-next .brand-name strong{font-weight:800;background:linear-gradient(100deg,#e0caff 0%,#b88aff 55%,#a36df0 100%);background-clip:text;-webkit-background-clip:text;color:transparent}
+@media(max-width:600px){.brand-emblem{width:39px;height:39px;border-radius:12px}.brand-emblem svg{width:31px;height:31px}.brand-next .brand-name{font-size:19px}}
