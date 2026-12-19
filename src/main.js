@@ -159,7 +159,8 @@ async function enterRoom() {
     $("room-code").readOnly = true;
     $("enter-room").classList.add("hidden");
     $("leave-room").classList.remove("hidden");
-    $("start-host").classList.remove("hidden");
+    $("copy-room").classList.remove("hidden");
+    if (!ANDROID_WATCH_ONLY) $("start-host").classList.remove("hidden");
     $("start-host").disabled = false;
     $("room-live").classList.remove("hidden");
     $("share-description").textContent = "Até três pessoas podem compartilhar a tela ao mesmo tempo. Todos os participantes podem assistir.";
@@ -230,7 +231,8 @@ async function leaveRoom() {
   $("enter-room").disabled = false;
   $("leave-room").classList.add("hidden");
   $("leave-room").disabled = false;
-  $("start-host").classList.remove("hidden");
+  $("copy-room").classList.add("hidden");
+  if (!ANDROID_WATCH_ONLY) $("start-host").classList.remove("hidden");
   $("start-host").disabled = false;
   $("stop-host").classList.add("hidden");
   $("metrics").classList.add("hidden");
