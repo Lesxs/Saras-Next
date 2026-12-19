@@ -42,6 +42,7 @@ export class RoomSession {
     this.incomingCalls = new Map();
     this.outgoingCalls = new Map();
     this.dummyStreams = new Map();
+    this.dummyAudioContexts = new Map();
     this.statsTimer = null;
     this.previousStats = new Map();
     this.closed = false;
@@ -234,10 +235,10 @@ export class RoomSession {
     if (this.outgoingCalls.has(peerId)) this.outgoingCalls.get(peerId).close();
     let outgoingStream;
     try {
-      outgoingStream = this.localStream || this.createReceiveOnlyStream();
+      outgoingStream = this.createNegotiationStream(peerId);
     } catch (error) {
-      this.onStatus(error?.message || "Não foi possível preparar a recepção de vídeo neste navegador.", "error");
-      this.diagnostics?.record("ROOM_RECEIVE_ONLY_UNAVAILABLE", { message: error?.message || "Falha ao criar faixa de recepção" });
+      this.onStatus(error?.message || "Não foi possível preparar a conexão de mídia neste navegador.", "error");
+      this.diagnostics?.record("ROOM_MEDIA_NEGOTIATION_UNAVAILABLE", { message: error?.message || "Falha ao preparar mídia" });
       return;
     }
     const call = this.peer.call(peerId, outgoingStream, {
@@ -251,21 +252,47 @@ export class RoomSession {
     this.attachOutgoingCall(peerId, call);
   }
 
-  createReceiveOnlyStream() {
-    const canvas = document.createElement("canvas");
-    canvas.width = 2;
-    canvas.height = 2;
-    const context = canvas.getContext("2d");
-    context?.fillRect(0, 0, 2, 2);
-    if (typeof canvas.captureStream !== "function") {
-      throw new Error("Este navegador não oferece o recurso necessário para receber vídeo.");
+  createNegotiationStream(peerId) {
+    const tracks = this.localStream ? [...this.localStream.getTracks()] : [];
+    const dummyTracks = [];
+    if (!this.localStream) {
+      const canvas = document.createElement("canvas");
+      canvas.width = 2;
+      canvas.height = 2;
+      canvas.getContext("2d")?.fillRect(0, 0, 2, 2);
+      if (typeof canvas.captureStream !== "function") {
+        throw new Error("Este navegador não oferece o recurso necessário para receber vídeo.");
+      }
+      dummyTracks.push(...canvas.captureStream(1).getVideoTracks());
     }
-    return canvas.captureStream(1);
+    if (!tracks.some(track => track.kind === "audio")) {
+      const AudioContextClass = globalThis.AudioContext || globalThis.webkitAudioContext;
+      if (AudioContextClass) {
+        const audioContext = new AudioContextClass();
+        const oscillator = audioContext.createOscillator();
+        const gain = audioContext.createGain();
+        const destination = audioContext.createMediaStreamDestination();
+        gain.gain.value = 0;
+        oscillator.connect(gain).connect(destination);
+        oscillator.start();
+        dummyTracks.push(...destination.stream.getAudioTracks());
+        this.dummyAudioContexts.set(peerId, audioContext);
+      }
+    }
+    this.dummyStreams.set(peerId, new MediaStream(dummyTracks));
+    return new MediaStream([...tracks, ...dummyTracks]);
+  }
+
+  cleanupDummyMedia(peerId) {
+    this.dummyStreams.get(peerId)?.getTracks().forEach(track => track.stop());
+    this.dummyStreams.delete(peerId);
+    const context = this.dummyAudioContexts.get(peerId);
+    if (context && context.state !== "closed") context.close().catch(() => {});
+    this.dummyAudioContexts.delete(peerId);
   }
 
   closeMediaCall(peerId) {
-    this.dummyStreams.get(peerId)?.getTracks().forEach(track => track.stop());
-    this.dummyStreams.delete(peerId);
+    this.cleanupDummyMedia(peerId);
     this.outgoingCalls.get(peerId)?.close();
     this.incomingCalls.get(peerId)?.close();
     this.outgoingCalls.delete(peerId);
@@ -282,10 +309,7 @@ export class RoomSession {
     });
     call.on("close", () => {
       if (this.outgoingCalls.get(peerId) === call) this.outgoingCalls.delete(peerId);
-      if (this.dummyStreams.has(peerId)) {
-        this.dummyStreams.get(peerId).getTracks().forEach(track => track.stop());
-        this.dummyStreams.delete(peerId);
-      }
+      this.cleanupDummyMedia(peerId);
       this.onStreamEnded(peerId);
     });
     call.on("error", error => this.diagnostics?.record("ROOM_OUTGOING_CALL_ERROR", { message: error?.message || "Erro ao receber mídia" }));
@@ -336,7 +360,7 @@ export class RoomSession {
     stream?.getTracks().forEach(track => track.stop());
     for (const call of this.outgoingCalls.values()) call.close();
     this.outgoingCalls.clear();
-    for (const stream of this.dummyStreams.values()) stream.getTracks().forEach(track => track.stop());
+    for (const peerId of [...this.dummyStreams.keys()]) this.cleanupDummyMedia(peerId);
     this.dummyStreams.clear();
     const local = this.peer && this.participants.get(this.peer.id);
     if (local) local.broadcasting = false;
@@ -420,6 +444,7 @@ export class RoomSession {
     this.incomingCalls.clear();
     this.outgoingCalls.clear();
     this.dummyStreams.clear();
+    this.dummyAudioContexts.clear();
     this.previousStats.clear();
     this.peer = null;
     this.emitParticipants();
