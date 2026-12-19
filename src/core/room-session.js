@@ -41,6 +41,7 @@ export class RoomSession {
     this.participants = new Map();
     this.incomingCalls = new Map();
     this.outgoingCalls = new Map();
+    this.dummyStreams = new Map();
     this.statsTimer = null;
     this.previousStats = new Map();
     this.closed = false;
@@ -228,9 +229,11 @@ export class RoomSession {
     if (!this.peer || this.closed || this.slot >= this.slotFromId(peerId)) return;
     if (this.outgoingCalls.has(peerId) && !replace) return;
     if (this.outgoingCalls.has(peerId)) this.outgoingCalls.get(peerId).close();
-    const call = this.peer.call(peerId, this.localStream || new MediaStream(), {
+    const outgoingStream = this.localStream || this.createReceiveOnlyStream();
+    const call = this.peer.call(peerId, outgoingStream, {
       metadata: { room: true, roomSlot: this.slot, receiveOnly: !this.localStream }
     });
+    if (!this.localStream) this.dummyStreams.set(peerId, outgoingStream);
     if (!call) {
       this.onStatus("Não foi possível negociar a mídia com um participante.", "error");
       return;
@@ -238,7 +241,21 @@ export class RoomSession {
     this.attachOutgoingCall(peerId, call);
   }
 
+  createReceiveOnlyStream() {
+    const canvas = document.createElement("canvas");
+    canvas.width = 2;
+    canvas.height = 2;
+    const context = canvas.getContext("2d");
+    context?.fillRect(0, 0, 2, 2);
+    if (typeof canvas.captureStream !== "function") {
+      throw new Error("Este navegador não oferece o recurso necessário para receber vídeo.");
+    }
+    return canvas.captureStream(1);
+  }
+
   closeMediaCall(peerId) {
+    this.dummyStreams.get(peerId)?.getTracks().forEach(track => track.stop());
+    this.dummyStreams.delete(peerId);
     this.outgoingCalls.get(peerId)?.close();
     this.incomingCalls.get(peerId)?.close();
     this.outgoingCalls.delete(peerId);
@@ -249,12 +266,16 @@ export class RoomSession {
   attachOutgoingCall(peerId, call) {
     this.outgoingCalls.set(peerId, call);
     call.on("stream", stream => {
-      if (!stream.getTracks().length) return;
+      if (!stream.getTracks().length || !this.participants.get(peerId)?.broadcasting) return;
       this.diagnostics?.record("ROOM_REMOTE_STREAM_RECEIVED", { slot: this.slotFromId(peerId) });
       this.onStream(peerId, stream);
     });
     call.on("close", () => {
       if (this.outgoingCalls.get(peerId) === call) this.outgoingCalls.delete(peerId);
+      if (this.dummyStreams.has(peerId)) {
+        this.dummyStreams.get(peerId).getTracks().forEach(track => track.stop());
+        this.dummyStreams.delete(peerId);
+      }
       this.onStreamEnded(peerId);
     });
     call.on("error", error => this.diagnostics?.record("ROOM_OUTGOING_CALL_ERROR", { message: error?.message || "Erro ao receber mídia" }));
@@ -269,9 +290,9 @@ export class RoomSession {
     const previous = this.incomingCalls.get(peerId);
     if (previous) previous.close();
     this.incomingCalls.set(peerId, call);
-    call.answer(this.localStream || new MediaStream());
+    call.answer(this.localStream || undefined);
     call.on("stream", stream => {
-      if (!stream.getTracks().length) return;
+      if (call.metadata?.receiveOnly || !stream.getTracks().length) return;
       this.diagnostics?.record("ROOM_REMOTE_STREAM_RECEIVED", { slot: this.slotFromId(peerId) });
       this.onStream(peerId, stream);
     });
@@ -305,6 +326,8 @@ export class RoomSession {
     stream?.getTracks().forEach(track => track.stop());
     for (const call of this.outgoingCalls.values()) call.close();
     this.outgoingCalls.clear();
+    for (const stream of this.dummyStreams.values()) stream.getTracks().forEach(track => track.stop());
+    this.dummyStreams.clear();
     const local = this.peer && this.participants.get(this.peer.id);
     if (local) local.broadcasting = false;
     for (const connection of this.connections.values()) {
@@ -386,6 +409,7 @@ export class RoomSession {
     this.participants.clear();
     this.incomingCalls.clear();
     this.outgoingCalls.clear();
+    this.dummyStreams.clear();
     this.previousStats.clear();
     this.peer = null;
     this.emitParticipants();
