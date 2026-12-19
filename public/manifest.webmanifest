@@ -1,0 +1,11 @@
+{
+  "name": "S.A.R.A.S. Next",
+  "short_name": "SARAS Next",
+  "description": "Compartilhamento de tela P2P em tempo real",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#080b12",
+  "theme_color": "#080b12",
+  "icons": []
+}
