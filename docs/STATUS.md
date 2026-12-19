@@ -24,3 +24,8 @@ Atualizado em 2026-12-19.
 - Redes com NAT/firewall restritivo.
 
 Código implementado não significa conexão validada. CI não substitui teste em dispositivos e redes reais.
+
+## Publicação
+- Configuração GitHub Pages confirmada pelo usuário como habilitada com Source = GitHub Actions.
+- Commit de 19/12/2026 criado para disparar novamente o workflow de publicação.
+- URL pública só será considerada publicada após o workflow concluir e a página responder.
