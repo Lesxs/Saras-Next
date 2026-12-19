@@ -26,7 +26,9 @@ A lista ICE usa Cloudflare STUN e Google STUN. STUN descobre candidatos, não en
 O limite de três participantes reduz o custo de malha e permite que cada participante transmita ao mesmo tempo. Não é garantia de 1080p60 em qualquer PC ou rede. Se todos transmitirem em 6 Mbps por par, cada computador poderá enviar até aproximadamente 12 Mbps, sem contar overhead.
 
 ## FPS e captura
-A captura solicita 1920×1080 a 60 FPS e áudio quando disponível. O sender prefere maintain-framerate, com teto inicial de 6 Mbps e maxFramerate=60 quando suportado. O navegador controla captura, encoder, congestionamento e apresentação. 60 FPS é uma meta, não uma garantia.
+A captura solicita 1920×1080 a 60 FPS. Para janelas, usa windowAudio="window" para pedir áudio do aplicativo selecionado; systemAudio="exclude" evita oferecer áudio geral ao compartilhar monitor. O navegador pode ignorar essas preferências e a disponibilidade depende da versão do Chrome e do Windows. No Chrome 141+ há suporte à preferência de áudio da janela; em Windows 11 compatível, o usuário deve marcar a opção de compartilhar áudio do aplicativo. A API web não consegue provar a origem da faixa retornada.
+
+A trilha de vídeo usa contentHint="motion". O sender mantém maintain-framerate, teto inicial de 6 Mbps e maxFramerate=60. Métricas outbound observam qualityLimitationReason e tempo médio de codificação. Se houver pressão de CPU/codificação por três amostras, a captura cai gradualmente de 60 para 45 e depois 30 FPS; após oito amostras estáveis, recupera 45 e 60 FPS. O ajuste usa applyConstraints e é registrado no diagnóstico. O navegador controla captura, encoder, congestionamento e apresentação; 60 FPS é meta, não garantia.
 
 ## Privacidade
 O código da sala funciona como identificador de acesso, não como autenticação forte. Use códigos aleatórios e não os publique. Qualquer pessoa que tenha o código poderá tentar ocupar uma vaga enquanto ela estiver livre. A versão atual não tem senha, lista de bloqueio ou moderação individual.
