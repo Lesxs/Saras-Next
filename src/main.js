@@ -126,7 +126,7 @@ async function leaveRoom() {
 $("start-host").addEventListener("click", startHost); $("stop-host").addEventListener("click", stopHost);
 $("join-room").addEventListener("click", joinRoom); $("leave-room").addEventListener("click", leaveRoom);
 $("generate-room").addEventListener("click", () => {
-  const bytes = crypto.getRandomValues(new Uint8Array(6));
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
   $("host-room").value = Array.from(bytes, value => value.toString(16).padStart(2, "0")).join("");
 });
 $("copy-room").addEventListener("click", async () => {
