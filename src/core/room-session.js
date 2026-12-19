@@ -178,9 +178,12 @@ export class RoomSession {
   }
 
   slotFromId(peerId) {
-    const suffix = String(peerId).slice(this.roomId.length + 1);
-    const slot = Number(suffix);
-    return Number.isInteger(slot) && slot >= 0 && slot < MAX_ROOM_PARTICIPANTS ? slot : -1;
+    const prefix = this.roomId + "-";
+    const value = String(peerId);
+    if (!value.startsWith(prefix)) return -1;
+    const suffix = value.slice(prefix.length);
+    if (!/^[0-2]$/.test(suffix)) return -1;
+    return Number(suffix);
   }
 
   sendPresence(connection) {
