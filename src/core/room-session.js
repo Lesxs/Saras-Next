@@ -1,0 +1,362 @@
+import Peer from "peerjs";
+
+export const MAX_ROOM_PARTICIPANTS = 3;
+export const ICE_CONFIG = {
+  iceServers: [
+    { urls: "stun:stun.cloudflare.com:3478" },
+    { urls: "stun:stun.l.google.com:19302" },
+    { urls: "stun:stun1.l.google.com:19302" }
+  ],
+  iceCandidatePoolSize: 4
+};
+
+function waitForOpen(peer, timeoutMs = 12000) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const finish = (error, id) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      peer.off?.("open", onOpen);
+      peer.off?.("error", onError);
+      error ? reject(error) : resolve(id);
+    };
+    const onOpen = id => finish(null, id);
+    const onError = error => finish(error);
+    const timer = setTimeout(() => finish(new Error("Tempo esgotado ao reservar uma vaga na sala.")), timeoutMs);
+    peer.once("open", onOpen);
+    peer.on("error", onError);
+  });
+}
+
+export class RoomSession {
+  constructor({ onStatus = () => {}, onParticipants = () => {}, onStream = () => {}, onStreamEnded = () => {}, onStats = () => {}, diagnostics } = {}) {
+    Object.assign(this, { onStatus, onParticipants, onStream, onStreamEnded, onStats, diagnostics });
+    this.peer = null;
+    this.roomId = null;
+    this.slot = -1;
+    this.label = "Participante";
+    this.localStream = null;
+    this.connections = new Map();
+    this.participants = new Map();
+    this.incomingCalls = new Map();
+    this.outgoingCalls = new Map();
+    this.statsTimer = null;
+    this.previousStats = new Map();
+    this.closed = false;
+  }
+
+  async joinRoom(roomId, label = "Participante") {
+    if (this.peer) throw new Error("Você já está conectado a uma sala.");
+    this.roomId = roomId;
+    this.label = String(label).slice(0, 32);
+    this.closed = false;
+
+    let lastError;
+    for (let slot = 0; slot < MAX_ROOM_PARTICIPANTS; slot++) {
+      const candidate = new Peer(this.slotId(slot), { config: ICE_CONFIG, debug: 0 });
+      try {
+        await waitForOpen(candidate);
+        this.peer = candidate;
+        this.slot = slot;
+        break;
+      } catch (error) {
+        candidate.destroy();
+        lastError = error;
+        if (error?.type !== "unavailable-id") {
+          if (error?.type === "network" || error?.type === "socket-error") throw new Error("Falha ao conectar ao serviço gratuito de sinalização. Verifique sua internet.");
+          if (error?.type !== "unavailable-id" && !String(error?.message || "").includes("Tempo esgotado")) throw error;
+        }
+      }
+    }
+    if (!this.peer) {
+      if (lastError?.type === "unavailable-id" || this.slot < 0) {
+        throw new Error("Esta sala já está com os três participantes. Tente novamente quando alguém sair.");
+      }
+      throw lastError || new Error("Não foi possível reservar uma vaga nesta sala.");
+    }
+
+    this.bindPeer();
+    this.participants.set(this.peer.id, {
+      peerId: this.peer.id, slot: this.slot, label: this.label, broadcasting: false, local: true
+    });
+    this.emitParticipants();
+    this.diagnostics?.record("ROOM_JOINED", { slot: this.slot });
+
+    // A nova pessoa procura as vagas ocupadas. IDs determinísticos tornam a descoberta
+    // possível sem um catálogo externo de salas.
+    for (let slot = 0; slot < MAX_ROOM_PARTICIPANTS; slot++) {
+      if (slot === this.slot) continue;
+      this.connectToSlot(slot);
+    }
+    this.startStats();
+    this.onStatus("Você entrou na sala. Pode compartilhar sua tela ou assistir aos outros.", "success");
+    return { slot: this.slot, peerId: this.peer.id };
+  }
+
+  slotId(slot) {
+    return this.roomId + "-" + slot;
+  }
+
+  bindPeer() {
+    this.peer.on("connection", connection => this.handleConnection(connection));
+    this.peer.on("call", call => this.handleIncomingCall(call));
+    this.peer.on("error", error => {
+      if (error?.type === "peer-unavailable") return;
+      this.diagnostics?.record("ROOM_PEER_ERROR", { type: error?.type || "unknown", message: error?.message || "Erro PeerJS" });
+      this.onStatus(this.describeError(error), "error");
+    });
+    this.peer.on("disconnected", () => {
+      this.diagnostics?.record("ROOM_SIGNALING_DISCONNECTED");
+      this.onStatus("Sinalização interrompida. Tentando reconectar…", "warning");
+      if (!this.closed) setTimeout(() => { if (this.peer?.disconnected) this.peer.reconnect(); }, 1200);
+    });
+    this.peer.on("close", () => {
+      if (!this.closed) this.onStatus("A conexão com a sala foi encerrada.", "warning");
+    });
+  }
+
+  describeError(error) {
+    if (error?.type === "network" || error?.type === "socket-error") return "Falha de rede na sinalização. Verifique a conexão.";
+    if (error?.type === "server-error" || error?.type === "socket-closed") return "O serviço gratuito de sinalização está indisponível.";
+    return error?.message || "Falha na conexão da sala.";
+  }
+
+  connectToSlot(slot) {
+    if (!this.peer || this.closed) return;
+    const targetId = this.slotId(slot);
+    if (this.connections.has(targetId)) return;
+    const connection = this.peer.connect(targetId, { reliable: true, serialization: "json" });
+    this.handleConnection(connection, true);
+  }
+
+  handleConnection(connection, outgoing = false) {
+    const peerId = connection.peer;
+    if (!peerId || peerId === this.peer?.id) return;
+    const existing = this.connections.get(peerId);
+    if (existing) {
+      const currentId = String(existing.connectionId || "");
+      const incomingId = String(connection.connectionId || "");
+      if (currentId && incomingId && incomingId < currentId) {
+        existing.close();
+        this.connections.set(peerId, connection);
+      } else {
+        connection.close();
+        return;
+      }
+    } else {
+      this.connections.set(peerId, connection);
+    }
+
+    connection.on("open", () => {
+      if (this.connections.get(peerId) !== connection) return;
+      this.sendPresence(connection);
+      this.diagnostics?.record("ROOM_PEER_CONNECTED", { slot: this.slotFromId(peerId) });
+    });
+    connection.on("data", message => this.handleControlMessage(peerId, connection, message));
+    connection.on("close", () => {
+      if (this.connections.get(peerId) === connection) this.removeParticipant(peerId);
+    });
+    connection.on("error", error => this.diagnostics?.record("ROOM_DATA_ERROR", { message: error?.message || "Canal de dados indisponível" }));
+    if (!outgoing && connection.open) this.sendPresence(connection);
+  }
+
+  slotFromId(peerId) {
+    const suffix = String(peerId).slice(this.roomId.length + 1);
+    const slot = Number(suffix);
+    return Number.isInteger(slot) && slot >= 0 && slot < MAX_ROOM_PARTICIPANTS ? slot : -1;
+  }
+
+  sendPresence(connection) {
+    if (!connection.open) return;
+    connection.send({
+      type: "presence",
+      slot: this.slot,
+      label: this.label,
+      broadcasting: Boolean(this.localStream)
+    });
+  }
+
+  handleControlMessage(peerId, connection, message) {
+    if (!message || typeof message !== "object") return;
+    if (message.type === "presence") {
+      const slot = this.slotFromId(peerId);
+      if (slot < 0 || slot === this.slot) return;
+      this.participants.set(peerId, {
+        peerId, slot, label: String(message.label || "Participante " + (slot + 1)).slice(0, 32),
+        broadcasting: Boolean(message.broadcasting), local: false
+      });
+      this.emitParticipants();
+      if (message.broadcasting) this.requestRemoteStream(peerId);
+      if (this.localStream) this.callWithStream(peerId);
+      this.diagnostics?.record("ROOM_PARTICIPANT_PRESENT", { slot, broadcasting: Boolean(message.broadcasting) });
+    } else if (message.type === "broadcast-state") {
+      const participant = this.participants.get(peerId);
+      if (participant) {
+        participant.broadcasting = Boolean(message.broadcasting);
+        this.emitParticipants();
+        if (message.broadcasting) this.requestRemoteStream(peerId);
+        else this.onStreamEnded(peerId);
+      }
+    } else if (message.type === "leave") {
+      this.removeParticipant(peerId);
+    }
+  }
+
+  emitParticipants() {
+    this.onParticipants([...this.participants.values()].sort((a, b) => a.slot - b.slot));
+  }
+
+  requestRemoteStream(peerId) {
+    if (!this.peer || this.closed || this.outgoingCalls.has(peerId)) return;
+    const call = this.peer.call(peerId, new MediaStream(), { metadata: { room: true, receiveOnly: true } });
+    if (!call) return;
+    this.attachOutgoingCall(peerId, call);
+  }
+
+  callWithStream(peerId) {
+    if (!this.peer || !this.localStream || this.closed) return;
+    const previous = this.outgoingCalls.get(peerId);
+    previous?.close();
+    const call = this.peer.call(peerId, this.localStream, { metadata: { room: true, receiveOnly: false } });
+    if (!call) {
+      this.onStatus("O navegador não conseguiu iniciar o envio de mídia.", "error");
+      return;
+    }
+    this.attachOutgoingCall(peerId, call);
+  }
+
+  attachOutgoingCall(peerId, call) {
+    this.outgoingCalls.set(peerId, call);
+    call.on("stream", stream => {
+      if (!stream.getTracks().length) return;
+      this.diagnostics?.record("ROOM_REMOTE_STREAM_RECEIVED", { slot: this.slotFromId(peerId) });
+      this.onStream(peerId, stream);
+    });
+    call.on("close", () => {
+      if (this.outgoingCalls.get(peerId) === call) this.outgoingCalls.delete(peerId);
+      this.onStreamEnded(peerId);
+    });
+    call.on("error", error => this.diagnostics?.record("ROOM_OUTGOING_CALL_ERROR", { message: error?.message || "Erro ao receber mídia" }));
+  }
+
+  handleIncomingCall(call) {
+    const peerId = call.peer;
+    const previous = this.incomingCalls.get(peerId);
+    if (previous) previous.close();
+    this.incomingCalls.set(peerId, call);
+    call.answer(this.localStream || new MediaStream());
+    call.on("stream", stream => {
+      if (!stream.getTracks().length) return;
+      this.diagnostics?.record("ROOM_REMOTE_STREAM_RECEIVED", { slot: this.slotFromId(peerId) });
+      this.onStream(peerId, stream);
+    });
+    call.on("close", () => {
+      if (this.incomingCalls.get(peerId) === call) this.incomingCalls.delete(peerId);
+      this.onStreamEnded(peerId);
+    });
+    call.on("error", error => this.diagnostics?.record("ROOM_INCOMING_CALL_ERROR", { message: error?.message || "Erro na chamada recebida" }));
+  }
+
+  async startBroadcast(stream) {
+    if (!this.peer || this.closed) throw new Error("Entre na sala antes de iniciar uma transmissão.");
+    if (!stream?.getVideoTracks?.().length) throw new Error("Nenhuma tela ou janela foi selecionada.");
+    this.localStream = stream;
+    const local = this.participants.get(this.peer.id);
+    if (local) local.broadcasting = true;
+    this.emitParticipants();
+    for (const connection of this.connections.values()) {
+      if (connection.open) connection.send({ type: "broadcast-state", broadcasting: true });
+    }
+    for (const peerId of this.participants.keys()) {
+      if (peerId !== this.peer.id) this.callWithStream(peerId);
+    }
+    this.diagnostics?.record("ROOM_BROADCAST_STARTED", { recipients: this.connections.size });
+    this.onStatus("Sua tela está sendo compartilhada com a sala.", "success");
+  }
+
+  async stopBroadcast() {
+    const stream = this.localStream;
+    this.localStream = null;
+    stream?.getTracks().forEach(track => track.stop());
+    for (const call of this.outgoingCalls.values()) call.close();
+    this.outgoingCalls.clear();
+    const local = this.peer && this.participants.get(this.peer.id);
+    if (local) local.broadcasting = false;
+    for (const connection of this.connections.values()) {
+      if (connection.open) connection.send({ type: "broadcast-state", broadcasting: false });
+    }
+    this.emitParticipants();
+    this.diagnostics?.record("ROOM_BROADCAST_STOPPED");
+    this.onStatus("Sua transmissão foi encerrada. Você continua na sala.", "success");
+  }
+
+  removeParticipant(peerId) {
+    this.connections.delete(peerId);
+    this.participants.delete(peerId);
+    this.incomingCalls.get(peerId)?.close();
+    this.outgoingCalls.get(peerId)?.close();
+    this.incomingCalls.delete(peerId);
+    this.outgoingCalls.delete(peerId);
+    this.previousStats.delete(peerId);
+    this.onStreamEnded(peerId);
+    this.emitParticipants();
+    this.diagnostics?.record("ROOM_PARTICIPANT_LEFT", { slot: this.slotFromId(peerId) });
+  }
+
+  startStats() {
+    clearInterval(this.statsTimer);
+    this.statsTimer = setInterval(() => this.sampleStats(), 2500);
+  }
+
+  async sampleStats() {
+    const calls = [...this.incomingCalls.values(), ...this.outgoingCalls.values()];
+    for (const call of calls) {
+      const pc = call.peerConnection;
+      if (!pc || pc.connectionState === "closed") continue;
+      try {
+        const report = await pc.getStats();
+        let video = null, pair = null;
+        report.forEach(stat => {
+          if ((stat.type === "inbound-rtp" || stat.type === "outbound-rtp") &&
+              (stat.kind === "video" || stat.mediaType === "video") && !stat.isRemote) video = stat;
+          if (stat.type === "candidate-pair" && (stat.selected || stat.nominated && stat.state === "succeeded")) pair = stat;
+        });
+        if (!video) continue;
+        const previous = this.previousStats.get(video.id);
+        const elapsed = previous ? (video.timestamp - previous.timestamp) / 1000 : 0;
+        const frameField = video.type === "inbound-rtp" ? "framesDecoded" : "framesEncoded";
+        const fps = previous && elapsed > 0 ? Math.max(0, (video[frameField] - previous[frameField]) / elapsed) : null;
+        const encodeMs = video.type === "outbound-rtp" && previous && video.framesEncoded > previous.framesEncoded
+          ? (video.totalEncodeTime - previous.totalEncodeTime) * 1000 / (video.framesEncoded - previous.framesEncoded) : null;
+        const rtt = pair?.currentRoundTripTime == null ? null : pair.currentRoundTripTime * 1000;
+        this.onStats({ role: video.type === "outbound-rtp" ? "transmitter" : "viewer", fps, encodeMs, rtt, loss: null });
+        this.previousStats.set(video.id, video);
+      } catch (error) {
+        this.diagnostics?.record("ROOM_STATS_FAILED", { message: error?.message || "Falha ao consultar estatísticas" });
+      }
+    }
+  }
+
+  async close() {
+    if (this.closed) return;
+    this.closed = true;
+    clearInterval(this.statsTimer);
+    await this.stopBroadcast();
+    for (const connection of this.connections.values()) {
+      try { if (connection.open) connection.send({ type: "leave" }); } catch {}
+      connection.close();
+    }
+    for (const call of this.incomingCalls.values()) call.close();
+    for (const call of this.outgoingCalls.values()) call.close();
+    this.peer?.destroy();
+    this.connections.clear();
+    this.participants.clear();
+    this.incomingCalls.clear();
+    this.outgoingCalls.clear();
+    this.previousStats.clear();
+    this.peer = null;
+    this.emitParticipants();
+    this.diagnostics?.record("ROOM_LEFT");
+  }
+}
