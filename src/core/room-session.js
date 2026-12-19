@@ -202,22 +202,14 @@ export class RoomSession {
         broadcasting: Boolean(message.broadcasting), local: false
       });
       this.emitParticipants();
-      if (message.broadcasting || this.localStream) {
-        if (this.localStream) this.callWithStream(peerId);
-        else this.requestRemoteStream(peerId);
-      }
+      if (this.localStream) this.callWithStream(peerId);
       this.diagnostics?.record("ROOM_PARTICIPANT_PRESENT", { slot, broadcasting: Boolean(message.broadcasting) });
     } else if (message.type === "broadcast-state") {
       const participant = this.participants.get(peerId);
       if (participant) {
         participant.broadcasting = Boolean(message.broadcasting);
         this.emitParticipants();
-        if (message.broadcasting) {
-          if (this.localStream) this.callWithStream(peerId);
-          else this.requestRemoteStream(peerId);
-        } else {
-          this.onStreamEnded(peerId);
-        }
+        if (!message.broadcasting) this.onStreamEnded(peerId);
       }
     } else if (message.type === "leave") {
       this.removeParticipant(peerId);
@@ -306,9 +298,6 @@ export class RoomSession {
     if (local) local.broadcasting = false;
     for (const connection of this.connections.values()) {
       if (connection.open) connection.send({ type: "broadcast-state", broadcasting: false });
-    }
-    for (const [peerId, participant] of this.participants) {
-      if (peerId !== this.peer?.id && participant.broadcasting) this.requestRemoteStream(peerId);
     }
     this.emitParticipants();
     this.diagnostics?.record("ROOM_BROADCAST_STOPPED");
