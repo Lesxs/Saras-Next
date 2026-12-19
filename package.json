@@ -1,0 +1,15 @@
+{
+  "name": "saras-next",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "check": "node --check src/main.js && node --check src/core/peer-session.js && node --check src/core/room-id.js && node --check src/core/diagnostics.js",
+    "test": "node --test",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0"
+  },
+  "dependencies": { "peerjs": "^1.5.4" },
+  "devDependencies": { "vite": "^6.0.0" }
+}
