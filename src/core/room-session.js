@@ -1,4 +1,5 @@
 import Peer from "peerjs";
+import { CaptureLoadController } from "./capture-policy.js";
 
 export const MAX_ROOM_PARTICIPANTS = 3;
 export const ICE_CONFIG = {
@@ -45,6 +46,9 @@ export class RoomSession {
     this.dummyAudioContexts = new Map();
     this.statsTimer = null;
     this.previousStats = new Map();
+    this.captureLoadController = new CaptureLoadController(60);
+    this.captureAdjustmentPending = false;
+    this.captureAdaptationUnavailable = false;
     this.closed = false;
   }
 
@@ -367,6 +371,9 @@ export class RoomSession {
     if (!this.peer || this.closed) throw new Error("Entre na sala antes de iniciar uma transmissão.");
     if (!stream?.getVideoTracks?.().length) throw new Error("Nenhuma tela ou janela foi selecionada.");
     this.localStream = stream;
+    this.captureLoadController = new CaptureLoadController(60);
+    this.captureAdaptationUnavailable = false;
+    this.captureAdjustmentPending = false;
     const local = this.participants.get(this.peer.id);
     if (local) local.broadcasting = true;
     this.emitParticipants();
@@ -386,6 +393,8 @@ export class RoomSession {
   async stopBroadcast() {
     const stream = this.localStream;
     this.localStream = null;
+    this.captureLoadController = new CaptureLoadController(60);
+    this.captureAdjustmentPending = false;
     stream?.getTracks().forEach(track => track.stop());
     for (const call of this.outgoingCalls.values()) call.close();
     this.outgoingCalls.clear();
@@ -430,6 +439,7 @@ export class RoomSession {
 
   async sampleStats() {
     const calls = [...this.incomingCalls.values(), ...this.outgoingCalls.values()];
+    let captureObservation = null;
     for (const call of calls) {
       const pc = call.peerConnection;
       if (!pc || pc.connectionState === "closed") continue;
@@ -452,10 +462,59 @@ export class RoomSession {
           ? (video.totalEncodeTime - previous.totalEncodeTime) * 1000 / (video.framesEncoded - previous.framesEncoded) : null;
         const rtt = pair?.currentRoundTripTime == null ? null : pair.currentRoundTripTime * 1000;
         this.onStats({ role: video.type === "outbound-rtp" ? "transmitter" : "viewer", fps, encodeMs, rtt, loss: null });
+        if (video.type === "outbound-rtp") {
+          const observation = {
+            qualityLimitationReason: video.qualityLimitationReason || "none",
+            encodeMs,
+            fps: Number.isFinite(video.framesPerSecond) ? video.framesPerSecond : fps
+          };
+          if (!captureObservation ||
+              observation.qualityLimitationReason === "cpu" ||
+              (Number.isFinite(observation.encodeMs) && observation.encodeMs > (captureObservation.encodeMs ?? -1))) {
+            captureObservation = observation;
+          }
+        }
         this.previousStats.set(video.id, video);
       } catch (error) {
         this.diagnostics?.record("ROOM_STATS_FAILED", { message: error?.message || "Falha ao consultar estatísticas" });
       }
+    }
+    if (captureObservation) await this.updateCaptureLoad(captureObservation);
+  }
+
+  async updateCaptureLoad(observation) {
+    if (!this.localStream || this.captureAdjustmentPending || this.captureAdaptationUnavailable) return;
+    const targetFps = this.captureLoadController.observe(observation);
+    if (!targetFps) return;
+    const track = this.localStream.getVideoTracks()[0];
+    if (!track || track.readyState !== "live" || typeof track.applyConstraints !== "function") {
+      this.captureAdaptationUnavailable = true;
+      this.diagnostics?.record("CAPTURE_FPS_ADAPTATION_UNAVAILABLE");
+      return;
+    }
+    const previousFps = track.getSettings?.().frameRate ?? this.captureLoadController.currentFps;
+    this.captureAdjustmentPending = true;
+    try {
+      await track.applyConstraints({ frameRate: { ideal: targetFps, max: targetFps } });
+      const actualFps = track.getSettings?.().frameRate ?? targetFps;
+      this.diagnostics?.record("CAPTURE_FPS_ADAPTED", {
+        from: previousFps, target: targetFps, actual: actualFps,
+        reason: observation.qualityLimitationReason || "encode-time"
+      });
+      this.onStatus(
+        actualFps < 60
+          ? "Carga alta de codificação detectada. A captura foi ajustada para " + Math.round(actualFps) + " FPS para aliviar o jogo."
+          : "Desempenho estabilizado. A captura voltou para 60 FPS.",
+        actualFps < 60 ? "warning" : "success"
+      );
+    } catch (error) {
+      this.captureLoadController.currentFps = previousFps;
+      this.captureLoadController.reset();
+      this.diagnostics?.record("CAPTURE_FPS_ADAPTATION_FAILED", {
+        target: targetFps, message: error?.message || "O navegador recusou o ajuste de FPS"
+      });
+    } finally {
+      this.captureAdjustmentPending = false;
     }
   }
 
