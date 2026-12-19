@@ -202,10 +202,11 @@ async function startBroadcast() {
       windowAudioPreference: "window", systemAudioPreference: "exclude",
       videoContentHint: track?.contentHint || null
     });
-    if (settings.displaySurface === "window" && audioTracks.length === 0) {
+    const windowAudioMissing = settings.displaySurface === "window" && audioTracks.length === 0;
+    await session.startBroadcast(localStream);
+    if (windowAudioMissing) {
       status("A janela foi capturada, mas o navegador não forneceu áudio do aplicativo. Verifique o suporte do Chrome/Windows e a opção de áudio no seletor.", "warning");
     }
-    await session.startBroadcast(localStream);
     $("start-host").classList.add("hidden");
     $("stop-host").classList.remove("hidden");
   } catch (error) {
