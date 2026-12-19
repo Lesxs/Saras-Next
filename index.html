@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#080b12"><meta name="description" content="Compartilhamento de tela P2P em tempo real.">
+<link rel="manifest" href="./manifest.webmanifest"><title>S.A.R.A.S. Next</title>
+</head>
+<body>
+<div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
+<main class="shell">
+<header class="topbar"><a class="brand" href="./"><span class="brand-mark">S</span><span>S.A.R.A.S. <span class="brand-muted">NEXT</span></span></a><span class="version">PREVIEW 0.1.0</span></header>
+<section class="intro"><div class="eyebrow"><span class="live-dot"></span> CONEXÃO DIRETA P2P</div><h1>Compartilhe sua tela.<br><span>Sem complicação.</span></h1><p>Uma sala, um transmissor e espectadores conectados diretamente. Sem ntfy e sem retransmissão de vídeo por servidor.</p></section>
+<section class="workspace" aria-label="Controles de transmissão">
+<div class="tabs" role="tablist" aria-label="Modo"><button class="tab active" id="tab-transmit" role="tab" aria-selected="true" data-mode="transmit">Transmitir</button><button class="tab" id="tab-watch" role="tab" aria-selected="false" data-mode="watch">Assistir</button></div>
+<section id="transmit-panel" class="panel">
+<label for="host-room">Código da sala</label><div class="input-row"><input id="host-room" type="text" minlength="6" maxlength="32" autocomplete="off" spellcheck="false" placeholder="Crie um código (mín. 6 caracteres)"><button id="generate-room" class="button button-quiet" type="button">Gerar</button></div>
+<p class="hint">Compartilhe o mesmo código com quem vai assistir. Quem souber o código poderá solicitar entrada; você decide quem é aprovado.</p>
+<div class="preview-wrap hidden" id="preview-wrap"><video id="local-preview" autoplay muted playsinline></video><span class="preview-label"><span class="live-dot"></span> PRÉVIA LOCAL</span></div>
+<div class="actions"><button id="start-host" class="button button-primary" type="button">Iniciar transmissão</button><button id="stop-host" class="button button-danger hidden" type="button">Encerrar</button><button id="copy-room" class="button button-quiet hidden" type="button">Copiar código</button></div>
+<div class="viewer-requests hidden" id="viewer-requests"><div class="section-heading"><h2>Solicitações para assistir</h2><span id="viewer-count" class="count">0</span></div><div id="request-list" class="request-list"></div></div>
+</section>
+<section id="watch-panel" class="panel hidden"><label for="watch-room">Código da sala</label><input id="watch-room" type="text" minlength="6" maxlength="32" autocomplete="off" spellcheck="false" placeholder="Digite o código recebido"><p class="hint">No celular, use este modo para assistir. O Android não transmite nesta versão.</p><div class="actions"><button id="join-room" class="button button-primary" type="button">Entrar na sala</button><button id="leave-room" class="button button-danger hidden" type="button">Sair</button></div><div class="viewer-wrap hidden" id="viewer-wrap"><video id="remote-video" autoplay playsinline controls></video><p class="hint" id="playback-hint">Se o navegador bloquear o áudio, toque no vídeo para iniciar a reprodução.</p></div></section>
+<div class="status-line" aria-live="polite"><span class="status-indicator" id="status-indicator"></span><span id="status-text">Pronto para conectar.</span></div>
+</section>
+<section class="metrics hidden" id="metrics" aria-live="polite"><div class="metrics-head"><h2>Diagnóstico ao vivo</h2><span id="metrics-role">—</span></div><div class="metric-grid"><div class="metric"><span>FPS</span><strong id="metric-fps">—</strong></div><div class="metric"><span>Codificação</span><strong id="metric-encode">—</strong></div><div class="metric"><span>RTT</span><strong id="metric-rtt">—</strong></div><div class="metric"><span>Perda</span><strong id="metric-loss">—</strong></div></div><p class="hint" id="metric-note">As métricas dependem do suporte do navegador e de uma conexão ativa.</p><button id="copy-diagnostics" class="text-button" type="button">Copiar diagnóstico técnico</button></section>
+<footer class="footer"><span>WEBRTC · P2P ESTRELA · ANDROID WATCH-ONLY</span><span>60 FPS quando as condições permitem</span></footer>
+</main><script type="module" src="/src/main.js"></script>
+</body></html>
