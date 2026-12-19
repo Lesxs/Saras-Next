@@ -202,13 +202,17 @@ export class RoomSession {
         broadcasting: Boolean(message.broadcasting), local: false
       });
       this.emitParticipants();
-      if (this.localStream) this.callWithStream(peerId);
+      if (this.localStream || message.broadcasting) this.ensureMediaCall(peerId);
       this.diagnostics?.record("ROOM_PARTICIPANT_PRESENT", { slot, broadcasting: Boolean(message.broadcasting) });
     } else if (message.type === "broadcast-state") {
       const participant = this.participants.get(peerId);
       if (participant) {
         participant.broadcasting = Boolean(message.broadcasting);
         this.emitParticipants();
+        if (this.slot < this.slotFromId(peerId)) {
+          if (this.localStream || message.broadcasting) this.ensureMediaCall(peerId, true);
+          else this.closeMediaCall(peerId);
+        }
         if (!message.broadcasting) this.onStreamEnded(peerId);
       }
     } else if (message.type === "leave") {
@@ -220,23 +224,26 @@ export class RoomSession {
     this.onParticipants([...this.participants.values()].sort((a, b) => a.slot - b.slot));
   }
 
-  requestRemoteStream(peerId) {
-    if (!this.peer || this.closed || this.outgoingCalls.has(peerId)) return;
-    const call = this.peer.call(peerId, this.localStream || new MediaStream(), { metadata: { room: true, receiveOnly: !this.localStream } });
-    if (!call) return;
-    this.attachOutgoingCall(peerId, call);
-  }
-
-  callWithStream(peerId) {
-    if (!this.peer || !this.localStream || this.closed) return;
-    const previous = this.outgoingCalls.get(peerId);
-    previous?.close();
-    const call = this.peer.call(peerId, this.localStream, { metadata: { room: true, receiveOnly: false } });
+  ensureMediaCall(peerId, replace = false) {
+    if (!this.peer || this.closed || this.slot >= this.slotFromId(peerId)) return;
+    if (this.outgoingCalls.has(peerId) && !replace) return;
+    if (this.outgoingCalls.has(peerId)) this.outgoingCalls.get(peerId).close();
+    const call = this.peer.call(peerId, this.localStream || new MediaStream(), {
+      metadata: { room: true, roomSlot: this.slot, receiveOnly: !this.localStream }
+    });
     if (!call) {
-      this.onStatus("O navegador não conseguiu iniciar o envio de mídia.", "error");
+      this.onStatus("Não foi possível negociar a mídia com um participante.", "error");
       return;
     }
     this.attachOutgoingCall(peerId, call);
+  }
+
+  closeMediaCall(peerId) {
+    this.outgoingCalls.get(peerId)?.close();
+    this.incomingCalls.get(peerId)?.close();
+    this.outgoingCalls.delete(peerId);
+    this.incomingCalls.delete(peerId);
+    this.onStreamEnded(peerId);
   }
 
   attachOutgoingCall(peerId, call) {
@@ -255,6 +262,10 @@ export class RoomSession {
 
   handleIncomingCall(call) {
     const peerId = call.peer;
+    if (this.slot < this.slotFromId(peerId)) {
+      call.close();
+      return;
+    }
     const previous = this.incomingCalls.get(peerId);
     if (previous) previous.close();
     this.incomingCalls.set(peerId, call);
@@ -282,7 +293,7 @@ export class RoomSession {
       if (connection.open) connection.send({ type: "broadcast-state", broadcasting: true });
     }
     for (const peerId of this.participants.keys()) {
-      if (peerId !== this.peer.id) this.callWithStream(peerId);
+      if (peerId !== this.peer.id) this.ensureMediaCall(peerId, true);
     }
     this.diagnostics?.record("ROOM_BROADCAST_STARTED", { recipients: this.connections.size });
     this.onStatus("Sua tela está sendo compartilhada com a sala.", "success");
@@ -298,6 +309,11 @@ export class RoomSession {
     if (local) local.broadcasting = false;
     for (const connection of this.connections.values()) {
       if (connection.open) connection.send({ type: "broadcast-state", broadcasting: false });
+    }
+    for (const [peerId, participant] of this.participants) {
+      if (peerId === this.peer?.id || this.slot >= participant.slot) continue;
+      if (participant.broadcasting) this.ensureMediaCall(peerId, true);
+      else this.closeMediaCall(peerId);
     }
     this.emitParticipants();
     this.diagnostics?.record("ROOM_BROADCAST_STOPPED");
