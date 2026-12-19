@@ -2,6 +2,7 @@ import "./app.css";
 import { roomPeerId, normalizeRoomCode } from "./core/room-id.js";
 import { Diagnostics } from "./core/diagnostics.js";
 import { PeerSession } from "./core/peer-session.js";
+import { readSavedRooms, saveRoomCode, removeSavedRoom } from "./core/room-storage.js";
 
 const $ = id => document.getElementById(id);
 const diagnostics = new Diagnostics();
@@ -11,6 +12,45 @@ function status(message, state = "idle") {
   $("status-text").textContent = message;
   $("status-indicator").className = "status-indicator" + (state === "success" ? " ok" : state === "error" ? " bad" : "");
   diagnostics.record("UI_STATUS", { state, message });
+}
+function renderSavedRooms() {
+  const list = $("saved-rooms");
+  if (!list) return;
+  list.replaceChildren();
+  const rooms = readSavedRooms();
+  $("saved-empty")?.classList.toggle("hidden", rooms.length > 0);
+  for (const room of rooms) {
+    const item = document.createElement("div");
+    item.className = "saved-room";
+    const use = document.createElement("button");
+    use.type = "button";
+    use.className = "saved-room-open";
+    use.textContent = room.code;
+    use.addEventListener("click", () => {
+      $("host-room").value = room.code;
+      $("watch-room").value = room.code;
+      status("Código carregado. Escolha transmitir ou assistir.");
+    });
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "saved-room-remove";
+    remove.setAttribute("aria-label", "Remover " + room.code);
+    remove.textContent = "×";
+    remove.addEventListener("click", () => {
+      removeSavedRoom(room.code);
+      renderSavedRooms();
+    });
+    item.append(use, remove);
+    list.append(item);
+  }
+}
+function rememberRoom(code) {
+  try {
+    saveRoomCode(code);
+    renderSavedRooms();
+  } catch (error) {
+    diagnostics.record("ROOM_SAVE_FAILED", { message: error?.message || "Falha ao salvar sala" });
+  }
 }
 function setMode(mode) {
   $("transmit-panel").classList.toggle("hidden", mode !== "transmit");
@@ -64,6 +104,7 @@ async function stopMediaOnly() {
 async function startHost() {
   const code = normalizeRoomCode($("host-room").value);
   if (code.length < 6) return status("Informe um código de sala com pelo menos 6 caracteres.", "error");
+  rememberRoom(code);
   if (!navigator.mediaDevices?.getDisplayMedia) return status("Captura indisponível. Abra por HTTPS em um navegador compatível.", "error");
   $("start-host").disabled = true;
   try {
@@ -101,6 +142,7 @@ async function stopHost() {
 async function joinRoom() {
   const code = normalizeRoomCode($("watch-room").value);
   if (code.length < 6) return status("Digite o código da sala com pelo menos 6 caracteres.", "error");
+  rememberRoom(code);
   $("join-room").disabled = true;
   try {
     status("Conectando à sinalização e localizando a sala…", "loading");
@@ -141,6 +183,7 @@ $("copy-diagnostics").addEventListener("click", async () => {
     const link = document.createElement("a"); link.href = url; link.download = "saras-next-diagnostico.json"; link.click(); URL.revokeObjectURL(url);
   }
 });
+renderSavedRooms();
 if ("serviceWorker" in navigator && import.meta.env.PROD) {
   window.addEventListener("load", () => navigator.serviceWorker.register(import.meta.env.BASE_URL + "sw.js").catch(error => diagnostics.record("SERVICE_WORKER_FAILED", { message: error.message })));
 }
