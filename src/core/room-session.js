@@ -139,7 +139,10 @@ export class RoomSession {
 
   handleConnection(connection, outgoing = false) {
     const peerId = connection.peer;
-    if (!peerId || peerId === this.peer?.id) return;
+    if (!peerId || peerId === this.peer?.id || this.slotFromId(peerId) < 0) {
+      connection.close();
+      return;
+    }
     const existing = this.connections.get(peerId);
     if (existing) {
       const currentInitiator = Number(existing.metadata?.initiatorSlot);
@@ -332,14 +335,22 @@ export class RoomSession {
 
   handleIncomingCall(call) {
     const peerId = call.peer;
-    if (this.slot < this.slotFromId(peerId)) {
+    const remoteSlot = this.slotFromId(peerId);
+    if (remoteSlot < 0 || remoteSlot === this.slot || this.slot < remoteSlot) {
       call.close();
       return;
     }
     const previous = this.incomingCalls.get(peerId);
     if (previous) previous.close();
     this.incomingCalls.set(peerId, call);
-    call.answer(this.localStream || undefined);
+    try {
+      call.answer(this.localStream || undefined);
+    } catch (error) {
+      this.incomingCalls.delete(peerId);
+      call.close();
+      this.diagnostics?.record("ROOM_ANSWER_FAILED", { message: error?.message || "Falha ao responder mídia" });
+      return;
+    }
     call.on("stream", stream => {
       if (call.metadata?.receiveOnly || !stream.getTracks().length) return;
       this.diagnostics?.record("ROOM_REMOTE_STREAM_RECEIVED", { slot: this.slotFromId(peerId) });
@@ -360,7 +371,10 @@ export class RoomSession {
     if (local) local.broadcasting = true;
     this.emitParticipants();
     for (const connection of this.connections.values()) {
-      if (connection.open) connection.send({ type: "broadcast-state", broadcasting: true });
+      if (connection.open) {
+        try { connection.send({ type: "broadcast-state", broadcasting: true }); }
+        catch (error) { this.diagnostics?.record("ROOM_STATE_SEND_FAILED", { message: error?.message || "Falha ao atualizar presença" }); }
+      }
     }
     for (const peerId of this.participants.keys()) {
       if (peerId !== this.peer.id) this.ensureMediaCall(peerId, true);
@@ -380,7 +394,10 @@ export class RoomSession {
     const local = this.peer && this.participants.get(this.peer.id);
     if (local) local.broadcasting = false;
     for (const connection of this.connections.values()) {
-      if (connection.open) connection.send({ type: "broadcast-state", broadcasting: false });
+      if (connection.open) {
+        try { connection.send({ type: "broadcast-state", broadcasting: false }); }
+        catch (error) { this.diagnostics?.record("ROOM_STATE_SEND_FAILED", { message: error?.message || "Falha ao atualizar presença" }); }
+      }
     }
     for (const [peerId, participant] of this.participants) {
       if (peerId === this.peer?.id || this.slot >= participant.slot) continue;
@@ -450,7 +467,7 @@ export class RoomSession {
     await this.stopBroadcast();
     for (const connection of this.connections.values()) {
       try { if (connection.open) connection.send({ type: "leave" }); } catch {}
-      connection.close();
+      try { connection.close(); } catch {}
     }
     for (const call of this.incomingCalls.values()) call.close();
     for (const call of this.outgoingCalls.values()) call.close();
