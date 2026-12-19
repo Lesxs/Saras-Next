@@ -262,6 +262,7 @@ export class RoomSession {
   createNegotiationStream(peerId) {
     const tracks = this.localStream ? [...this.localStream.getTracks()] : [];
     const dummyTracks = [];
+    let dummyAudioContext = null;
     if (!this.localStream) {
       const canvas = document.createElement("canvas");
       canvas.width = 2;
@@ -275,27 +276,30 @@ export class RoomSession {
     if (!tracks.some(track => track.kind === "audio")) {
       const AudioContextClass = globalThis.AudioContext || globalThis.webkitAudioContext;
       if (AudioContextClass) {
-        const audioContext = new AudioContextClass();
-        const oscillator = audioContext.createOscillator();
-        const gain = audioContext.createGain();
-        const destination = audioContext.createMediaStreamDestination();
+        dummyAudioContext = new AudioContextClass();
+        const oscillator = dummyAudioContext.createOscillator();
+        const gain = dummyAudioContext.createGain();
+        const destination = dummyAudioContext.createMediaStreamDestination();
         gain.gain.value = 0;
         oscillator.connect(gain).connect(destination);
         oscillator.start();
         dummyTracks.push(...destination.stream.getAudioTracks());
-        this.dummyAudioContexts.set(peerId, audioContext);
       }
     }
-    this.dummyStreams.set(peerId, new MediaStream(dummyTracks));
+    const dummyStream = new MediaStream(dummyTracks);
+    this.dummyStreams.set(peerId, dummyStream);
+    if (dummyAudioContext) this.dummyAudioContexts.set(dummyStream, dummyAudioContext);
     return new MediaStream([...tracks, ...dummyTracks]);
   }
 
-  cleanupDummyMedia(peerId) {
-    this.dummyStreams.get(peerId)?.getTracks().forEach(track => track.stop());
+  cleanupDummyMedia(peerId, expectedStream = null) {
+    const dummyStream = this.dummyStreams.get(peerId);
+    if (!dummyStream || (expectedStream && dummyStream !== expectedStream)) return;
+    dummyStream.getTracks().forEach(track => track.stop());
     this.dummyStreams.delete(peerId);
-    const context = this.dummyAudioContexts.get(peerId);
+    const context = this.dummyAudioContexts.get(dummyStream);
     if (context && context.state !== "closed") context.close().catch(() => {});
-    this.dummyAudioContexts.delete(peerId);
+    this.dummyAudioContexts.delete(dummyStream);
   }
 
   closeMediaCall(peerId) {
@@ -317,7 +321,7 @@ export class RoomSession {
     });
     call.on("close", () => {
       if (this.outgoingCalls.get(peerId) === call) this.outgoingCalls.delete(peerId);
-      if (this.dummyStreams.get(peerId) === callDummyStream) this.cleanupDummyMedia(peerId);
+      if (callDummyStream) this.cleanupDummyMedia(peerId, callDummyStream);
       this.onStreamEnded(peerId);
     });
     call.on("error", error => this.diagnostics?.record("ROOM_OUTGOING_CALL_ERROR", { message: error?.message || "Erro ao receber mídia" }));
