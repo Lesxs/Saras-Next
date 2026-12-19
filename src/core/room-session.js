@@ -232,7 +232,10 @@ export class RoomSession {
   ensureMediaCall(peerId, replace = false) {
     if (!this.peer || this.closed || this.slot >= this.slotFromId(peerId)) return;
     if (this.outgoingCalls.has(peerId) && !replace) return;
-    if (this.outgoingCalls.has(peerId)) this.outgoingCalls.get(peerId).close();
+    if (this.outgoingCalls.has(peerId)) {
+      this.cleanupDummyMedia(peerId);
+      this.outgoingCalls.get(peerId).close();
+    }
     let outgoingStream;
     try {
       outgoingStream = this.createNegotiationStream(peerId);
@@ -390,6 +393,7 @@ export class RoomSession {
   }
 
   removeParticipant(peerId) {
+    this.cleanupDummyMedia(peerId);
     this.connections.delete(peerId);
     this.participants.delete(peerId);
     this.incomingCalls.get(peerId)?.close();
