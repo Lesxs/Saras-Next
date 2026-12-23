@@ -68,6 +68,14 @@ function setMode(mode) {
 }
 document.querySelectorAll(".tab").forEach(button => button.addEventListener("click", () => setMode(button.dataset.mode)));
 
+// Permite entrar pelo teclado sem depender do clique no botão.
+$("room-code").addEventListener("keydown", event => {
+  if (event.key === "Enter" && !$("enter-room").classList.contains("hidden") && !$("enter-room").disabled) {
+    event.preventDefault();
+    enterRoom();
+  }
+});
+
 if (ANDROID_WATCH_ONLY) {
   $("tab-transmit").classList.add("hidden");
   setMode("watch");
