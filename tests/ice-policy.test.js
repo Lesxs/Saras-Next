@@ -37,3 +37,8 @@ test("identifica rota relay para bloqueio", () => {
 test("retorna null enquanto não houver par ICE selecionado", () => {
   assert.equal(getSelectedCandidateRoute(new Map()), null);
 });
+
+test("não classifica rota sem estatísticas dos dois candidatos", () => {
+  const report = new Map([["pair", { type: "candidate-pair", selected: true, localCandidateId: "missing-local", remoteCandidateId: "missing-remote" }]]);
+  assert.equal(getSelectedCandidateRoute(report), null);
+});
