@@ -49,3 +49,14 @@ Executar no Ryzen 7 5700X + RX 6700 XT e no PC com RTX 4070:
 
 ## Critério de estabilidade
 Executar pelo menos cinco minutos por cenário. Registrar métricas por fase, freezes, perda, RTT, jitter e perfil efetivo. Repetir o mesmo cenário antes/depois de otimizações.
+
+
+## Validação de estabilidade a 60 FPS
+
+- [ ] Medir FPS codificado e decodificado por pelo menos 10 minutos em 1080p/60 e 720p/60.
+- [ ] Confirmar tempo médio de codificação abaixo de 12,5 ms em carga normal, preservando margem até 16,67 ms.
+- [ ] Comparar FPS do jogo e uso de CPU/GPU com a transmissão desligada e ligada.
+- [ ] Testar transmissor com um e dois espectadores; confirmar que o teto de upload é dividido entre destinos P2P.
+- [ ] Confirmar que limitação de banda não força redução de FPS; observar adaptação apenas em pressão sustentada do encoder.
+- [ ] Confirmar retorno gradual a 60 FPS depois que a carga cair.
+- [ ] Repetir AMD RX 6700 XT ↔ NVIDIA RTX 4070 nos dois sentidos.

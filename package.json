@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "check": "node --check src/main.js && node --check src/core/peer-session.js && node --check src/core/room-id.js && node --check src/core/room-session.js && node --check src/core/capture-policy.js && node --check src/core/room-storage.js && node --check src/core/diagnostics.js && node --check src/core/ice-policy.js",
+    "check": "node --check src/main.js && node --check src/core/peer-session.js && node --check src/core/room-id.js && node --check src/core/room-session.js && node --check src/core/capture-policy.js && node --check src/core/media-policy.js && node --check src/core/room-storage.js && node --check src/core/diagnostics.js && node --check src/core/ice-policy.js",
     "test": "node --test",
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0"

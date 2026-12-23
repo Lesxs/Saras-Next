@@ -34,3 +34,10 @@ Atualizado em 2026-12-23.
 - Áudio bidirecional, reconexão e encerramento de participantes.
 - Testes de rede com NAT/firewall restritivo.
 - Android como espectador.
+
+
+## Perfil de estabilidade P2P / 60 FPS
+
+A captura inicia em 60 FPS. Se o encoder permanecer sob pressão (limitação de CPU ou média de codificação a partir de 12,5 ms por quadro em três amostras), a captura reduz gradualmente para 45 e depois 30 FPS. A recuperação exige oito amostras estáveis, codificação até 8 ms e FPS observado de pelo menos 95% da meta atual. Limitação de largura de banda não dispara redução de FPS.
+
+O bitrate máximo de vídeo é limitado por transmissor e dividido pelo número de destinatários diretos: orçamento agregado de até 6 Mbps em 1080p ou 3,5 Mbps em 720p. Em uma sala com três participantes, cada destino recebe no máximo metade do orçamento. A preferência de degradação mantém a taxa de quadros e permite reduzir resolução antes de sacrificar FPS, quando suportado pelo navegador.

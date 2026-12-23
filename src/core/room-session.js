@@ -1,6 +1,7 @@
 import Peer from "peerjs";
 import { CaptureLoadController } from "./capture-policy.js";
 import { DIRECT_ICE_CONFIG, getSelectedCandidateRoute } from "./ice-policy.js";
+import { applyDirectVideoSenderPolicy } from "./media-policy.js";
 
 export const MAX_ROOM_PARTICIPANTS = 3;
 export const ICE_CONFIG = DIRECT_ICE_CONFIG;
@@ -210,6 +211,7 @@ export class RoomSession {
       });
       this.emitParticipants();
       if (this.localStream || message.broadcasting) this.ensureMediaCall(peerId);
+      this.refreshSenderBudgets();
       this.diagnostics?.record("ROOM_PARTICIPANT_PRESENT", { slot, broadcasting: Boolean(message.broadcasting) });
     } else if (message.type === "broadcast-state") {
       const participant = this.participants.get(peerId);
@@ -262,6 +264,38 @@ export class RoomSession {
       return;
     }
     this.attachOutgoingCall(peerId, call);
+    this.scheduleSenderPolicy(call);
+  }
+
+  scheduleSenderPolicy(call) {
+    let attempts = 0;
+    const apply = () => {
+      if (this.closed || !this.localStream) return;
+      const senders = call.peerConnection?.getSenders?.().filter(sender => sender.track?.kind === "video") || [];
+      if (!senders.length && attempts++ < 10) {
+        setTimeout(apply, 100);
+        return;
+      }
+      const track = this.localStream.getVideoTracks()[0];
+      const width = track?.getSettings?.().width || 1920;
+      const recipients = Math.max(1, this.participants.size - 1);
+      for (const sender of senders) {
+        applyDirectVideoSenderPolicy(sender, { width, recipients }).then(applied => {
+          if (applied) this.diagnostics?.record("ROOM_VIDEO_SENDER_TUNED", {
+            width, recipients, maxBitratePerPeer: Math.floor((width >= 1600 ? 6000000 : 3500000) / recipients), maxFramerate: 60
+          });
+        }).catch(error => this.diagnostics?.record("ROOM_VIDEO_SENDER_POLICY_FAILED", {
+          message: error?.message || "Falha ao ajustar o encoder"
+        }));
+      }
+    };
+    setTimeout(apply, 0);
+  }
+
+  refreshSenderBudgets() {
+    if (!this.localStream) return;
+    for (const call of this.outgoingCalls.values()) this.scheduleSenderPolicy(call);
+    for (const call of this.incomingCalls.values()) this.scheduleSenderPolicy(call);
   }
 
   createNegotiationStream(peerId) {
@@ -350,6 +384,7 @@ export class RoomSession {
       this.diagnostics?.record("ROOM_ANSWER_FAILED", { message: error?.message || "Falha ao responder mídia" });
       return;
     }
+    this.scheduleSenderPolicy(call);
     call.on("stream", stream => {
       if (call.metadata?.receiveOnly || !stream.getTracks().length) return;
       this.diagnostics?.record("ROOM_REMOTE_STREAM_RECEIVED", { slot: this.slotFromId(peerId) });
@@ -381,6 +416,7 @@ export class RoomSession {
     for (const peerId of this.participants.keys()) {
       if (peerId !== this.peer.id) this.ensureMediaCall(peerId, true);
     }
+    this.refreshSenderBudgets();
     this.diagnostics?.record("ROOM_BROADCAST_STARTED", { recipients: this.connections.size });
     this.onStatus("Sua tela está sendo compartilhada com a sala.", "success");
   }
@@ -422,6 +458,7 @@ export class RoomSession {
     this.incomingCalls.delete(peerId);
     this.outgoingCalls.delete(peerId);
     this.previousStats.delete(peerId);
+    this.refreshSenderBudgets();
     this.onStreamEnded(peerId);
     this.emitParticipants();
     this.diagnostics?.record("ROOM_PARTICIPANT_LEFT", { slot: this.slotFromId(peerId) });
