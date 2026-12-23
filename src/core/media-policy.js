@@ -8,18 +8,29 @@ export function getPerPeerVideoBitrate({ width = 1920, recipients = 1 } = {}) {
   return Math.floor(totalBudget / safeRecipients);
 }
 
-export function applyDirectVideoSenderPolicy(sender, { width = 1920, recipients = 1 } = {}) {
+export async function applyDirectVideoSenderPolicy(sender, { width = 1920, recipients = 1 } = {}) {
   if (!sender || typeof sender.getParameters !== "function" ||
-      typeof sender.setParameters !== "function") return Promise.resolve(false);
+      typeof sender.setParameters !== "function") return false;
 
-  try {
+  const apply = (includeDegradationPreference) => {
     const parameters = sender.getParameters();
     if (!parameters.encodings?.length) return Promise.resolve(false);
-    parameters.degradationPreference = "maintain-framerate";
+    if (includeDegradationPreference) parameters.degradationPreference = "maintain-framerate";
+    else delete parameters.degradationPreference;
     parameters.encodings[0].maxFramerate = 60;
     parameters.encodings[0].maxBitrate = getPerPeerVideoBitrate({ width, recipients });
     return sender.setParameters(parameters).then(() => true);
+  };
+
+  try {
+    try {
+      return await apply(true);
+    } catch {
+      // Some browser/driver combinations reject degradationPreference while
+      // still supporting the per-encoding bitrate and frame-rate limits.
+      return await apply(false).catch(() => false);
+    }
   } catch {
-    return Promise.resolve(false);
+    return false;
   }
 }
