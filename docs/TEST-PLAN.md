@@ -43,7 +43,9 @@ Executar no Ryzen 7 5700X + RX 6700 XT e no PC com RTX 4070:
 ## Fase 5 — Redes
 - [ ] Mesma LAN, duas redes residenciais e rede móvel.
 - [ ] Registrar estado ICE/rota sem expor IPs.
-- [ ] Documentar falhas NAT/firewall sem TURN.
+- [ ] Confirmar que as rotas selecionadas usam candidatos host/srflx/prflx, nunca relay.
+- [ ] Simular/validar detecção de candidato relay e confirmar encerramento da chamada sem fallback.
+- [ ] Documentar falhas NAT/firewall sem TURN; a falha direta deve ser apresentada com diagnóstico claro.
 
 ## Critério de estabilidade
 Executar pelo menos cinco minutos por cenário. Registrar métricas por fase, freezes, perda, RTT, jitter e perfil efetivo. Repetir o mesmo cenário antes/depois de otimizações.
