@@ -45,6 +45,9 @@ export class RoomSession {
     this.captureLoadController = new CaptureLoadController(60);
     this.captureAdjustmentPending = false;
     this.captureAdaptationUnavailable = false;
+    this.signalingReconnectTimer = null;
+    this.signalingReconnectAttempt = 0;
+    this.signalingReconnectInFlight = false;
     this.closed = false;
   }
 
@@ -91,7 +94,7 @@ export class RoomSession {
       this.connectToSlot(slot);
     }
     this.discoveryTimer = setInterval(() => {
-      if (this.closed || !this.peer) return;
+      if (this.closed || !this.peer || !this.peer.open || this.peer.disconnected || this.signalingReconnectInFlight) return;
       for (let slot = 0; slot < MAX_ROOM_PARTICIPANTS; slot++) {
         if (slot !== this.slot) this.connectToSlot(slot);
       }
@@ -108,19 +111,87 @@ export class RoomSession {
   bindPeer() {
     this.peer.on("connection", connection => this.handleConnection(connection));
     this.peer.on("call", call => this.handleIncomingCall(call));
+    this.peer.on("open", id => this.handleSignalingOpen(id));
     this.peer.on("error", error => {
       if (error?.type === "peer-unavailable") return;
       this.diagnostics?.record("ROOM_PEER_ERROR", { type: error?.type || "unknown", message: error?.message || "Erro PeerJS" });
+      if (["network", "socket-error", "socket-closed", "server-error", "disconnected"].includes(error?.type)) {
+        this.scheduleSignalingReconnect(error?.type || "network");
+        return;
+      }
       this.onStatus(this.describeError(error), "error");
     });
     this.peer.on("disconnected", () => {
       this.diagnostics?.record("ROOM_SIGNALING_DISCONNECTED");
       this.onStatus("Sinalização interrompida. Tentando reconectar…", "warning");
-      if (!this.closed) setTimeout(() => { if (this.peer?.disconnected) this.peer.reconnect(); }, 1200);
+      this.scheduleSignalingReconnect("disconnected");
     });
     this.peer.on("close", () => {
       if (!this.closed) this.onStatus("A conexão com a sala foi encerrada.", "warning");
     });
+  }
+
+  handleSignalingOpen(id) {
+    if (this.closed) return;
+    clearTimeout(this.signalingReconnectTimer);
+    this.signalingReconnectTimer = null;
+    this.signalingReconnectAttempt = 0;
+    this.signalingReconnectInFlight = false;
+    this.diagnostics?.record("ROOM_SIGNALING_RESTORED", { id: id || this.peer?.id || null });
+    if (this.discoveryTimer) {
+      for (const [peerId, connection] of this.connections) {
+        if (!connection.open) {
+          this.connections.delete(peerId);
+          try { connection.close(); } catch {}
+        }
+      }
+      for (let slot = 0; slot < MAX_ROOM_PARTICIPANTS; slot++) {
+        if (slot !== this.slot) this.connectToSlot(slot);
+      }
+    }
+    this.onStatus("Sinalização restabelecida. A conexão direta continua ativa.", "success");
+  }
+
+  scheduleSignalingReconnect(reason = "network") {
+    if (this.closed || !this.peer || this.signalingReconnectTimer || this.signalingReconnectInFlight) return;
+    if (this.peer.destroyed || this.peer.open) return;
+    const delay = Math.min(15000, 1000 * (2 ** Math.min(this.signalingReconnectAttempt, 4)));
+    this.signalingReconnectTimer = setTimeout(() => {
+      this.signalingReconnectTimer = null;
+      this.reconnectSignaling(reason);
+    }, delay);
+    this.diagnostics?.record("ROOM_SIGNALING_RETRY_SCHEDULED", {
+      attempt: this.signalingReconnectAttempt + 1, delayMs: delay, reason
+    });
+    this.signalingReconnectAttempt += 1;
+  }
+
+  reconnectSignaling(reason = "network") {
+    const peer = this.peer;
+    if (this.closed || !peer || peer.destroyed || peer.open || this.signalingReconnectInFlight) return;
+    this.signalingReconnectInFlight = true;
+    try {
+      if (!peer.disconnected) peer.disconnect();
+      if (peer.destroyed) throw new Error("A instância PeerJS foi encerrada.");
+      peer.reconnect();
+      this.diagnostics?.record("ROOM_SIGNALING_RECONNECT_ATTEMPT", {
+        attempt: this.signalingReconnectAttempt, reason
+      });
+      setTimeout(() => {
+        if (this.closed || this.peer !== peer || peer.open) return;
+        this.signalingReconnectInFlight = false;
+        if (!peer.disconnected && !peer.destroyed) {
+          try { peer.disconnect(); } catch {}
+        }
+        this.scheduleSignalingReconnect("reconnect-timeout");
+      }, 10000);
+    } catch (error) {
+      this.signalingReconnectInFlight = false;
+      this.diagnostics?.record("ROOM_SIGNALING_RECONNECT_FAILED", {
+        message: error?.message || "Falha ao reconectar"
+      });
+      this.scheduleSignalingReconnect("reconnect-error");
+    }
   }
 
   describeError(error) {
@@ -130,9 +201,14 @@ export class RoomSession {
   }
 
   connectToSlot(slot) {
-    if (!this.peer || this.closed) return;
+    if (!this.peer || this.closed || !this.peer.open || this.peer.disconnected || this.peer.destroyed) return;
     const targetId = this.slotId(slot);
-    if (this.connections.has(targetId)) return;
+    const existing = this.connections.get(targetId);
+    if (existing?.open) return;
+    if (existing) {
+      this.connections.delete(targetId);
+      try { existing.close(); } catch {}
+    }
     const connection = this.peer.connect(targetId, { reliable: true, serialization: "json", metadata: { initiatorSlot: this.slot } });
     this.handleConnection(connection, true);
   }
@@ -234,7 +310,7 @@ export class RoomSession {
   }
 
   ensureMediaCall(peerId, replace = false) {
-    if (!this.peer || this.closed || this.slot >= this.slotFromId(peerId)) return;
+    if (!this.peer || this.closed || !this.peer.open || this.peer.disconnected || this.peer.destroyed || this.slot >= this.slotFromId(peerId)) return;
     if (this.outgoingCalls.has(peerId) && !replace) return;
     if (this.outgoingCalls.has(peerId)) {
       this.cleanupDummyMedia(peerId);
@@ -282,7 +358,7 @@ export class RoomSession {
       for (const sender of senders) {
         applyDirectVideoSenderPolicy(sender, { width, recipients }).then(applied => {
           if (applied) this.diagnostics?.record("ROOM_VIDEO_SENDER_TUNED", {
-            width, recipients, maxBitratePerPeer: Math.floor((width >= 1600 ? 6000000 : 3500000) / recipients), maxFramerate: 60
+            width, recipients, maxBitratePerPeer: Math.floor((width >= 1600 ? 12000000 : 8000000) / recipients), maxFramerate: 60
           });
         }).catch(error => this.diagnostics?.record("ROOM_VIDEO_SENDER_POLICY_FAILED", {
           message: error?.message || "Falha ao ajustar o encoder"
@@ -369,7 +445,7 @@ export class RoomSession {
   handleIncomingCall(call) {
     const peerId = call.peer;
     const remoteSlot = this.slotFromId(peerId);
-    if (remoteSlot < 0 || remoteSlot === this.slot || this.slot < remoteSlot) {
+    if (!this.peer?.open || this.peer.disconnected || remoteSlot < 0 || remoteSlot === this.slot || this.slot < remoteSlot) {
       call.close();
       return;
     }
@@ -401,6 +477,19 @@ export class RoomSession {
     if (!this.peer || this.closed) throw new Error("Entre na sala antes de iniciar uma transmissão.");
     if (!stream?.getVideoTracks?.().length) throw new Error("Nenhuma tela ou janela foi selecionada.");
     this.localStream = stream;
+    const videoTrack = stream.getVideoTracks()[0];
+    if (videoTrack?.applyConstraints) {
+      try {
+        await videoTrack.applyConstraints({ frameRate: { ideal: 60, max: 60 } });
+      } catch (error) {
+        this.diagnostics?.record("CAPTURE_60FPS_CONSTRAINT_REJECTED", { message: error?.message || "60 FPS indisponível" });
+      }
+    }
+    const captureSettings = videoTrack?.getSettings?.() || {};
+    this.diagnostics?.record("CAPTURE_ACTUAL_SETTINGS", {
+      width: captureSettings.width || null, height: captureSettings.height || null,
+      frameRate: captureSettings.frameRate || null
+    });
     this.captureLoadController = new CaptureLoadController(60);
     this.captureAdaptationUnavailable = false;
     this.captureAdjustmentPending = false;
@@ -503,7 +592,9 @@ export class RoomSession {
         let video = null, pair = null;
         report.forEach(stat => {
           if ((stat.type === "inbound-rtp" || stat.type === "outbound-rtp") &&
-              (stat.kind === "video" || stat.mediaType === "video") && !stat.isRemote) video = stat;
+              (stat.kind === "video" || stat.mediaType === "video") && !stat.isRemote &&
+              (stat.frameWidth == null || stat.frameWidth >= 64) &&
+              (stat.frameHeight == null || stat.frameHeight >= 64)) video = stat;
           if (stat.type === "candidate-pair" && (stat.selected || stat.nominated && stat.state === "succeeded")) pair = stat;
         });
         if (!video) continue;
@@ -517,6 +608,14 @@ export class RoomSession {
           ? (video.totalEncodeTime - previous.totalEncodeTime) * 1000 / (video.framesEncoded - previous.framesEncoded) : null;
         const rtt = pair?.currentRoundTripTime == null ? null : pair.currentRoundTripTime * 1000;
         this.onStats({ role: video.type === "outbound-rtp" ? "transmitter" : "viewer", fps, encodeMs, rtt, loss: null });
+        this.diagnostics?.record("ROOM_VIDEO_FPS_SAMPLE", {
+          role: video.type === "outbound-rtp" ? "transmitter" : "viewer",
+          slot: this.slotFromId(call.peer), fps,
+          reportedFps: Number.isFinite(video.framesPerSecond) ? video.framesPerSecond : null,
+          width: video.frameWidth || null, height: video.frameHeight || null,
+          qualityLimitationReason: video.qualityLimitationReason || null,
+          targetBitrate: video.targetBitrate || null
+        });
         if (video.type === "outbound-rtp") {
           const observation = {
             qualityLimitationReason: video.qualityLimitationReason || "none",
@@ -582,6 +681,9 @@ export class RoomSession {
     this.closed = true;
     clearInterval(this.statsTimer);
     clearInterval(this.discoveryTimer);
+    clearTimeout(this.signalingReconnectTimer);
+    this.signalingReconnectTimer = null;
+    this.signalingReconnectInFlight = false;
     await this.stopBroadcast();
     for (const connection of this.connections.values()) {
       try { if (connection.open) connection.send({ type: "leave" }); } catch {}

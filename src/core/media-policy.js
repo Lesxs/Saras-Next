@@ -3,7 +3,7 @@ export const FRAME_BUDGET_MS = 1000 / 60;
 // Per-transmitter upload budget. In a three-person mesh, each sender has at
 // most two direct recipients, so the budget is divided rather than duplicated.
 export function getPerPeerVideoBitrate({ width = 1920, recipients = 1 } = {}) {
-  const totalBudget = width >= 1600 ? 6_000_000 : 3_500_000;
+  const totalBudget = width >= 1600 ? 12_000_000 : 8_000_000;
   const safeRecipients = Math.max(1, Math.min(2, Math.floor(recipients) || 1));
   return Math.floor(totalBudget / safeRecipients);
 }

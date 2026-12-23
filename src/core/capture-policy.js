@@ -1,4 +1,4 @@
-export const CAPTURE_PRESSURE_ENCODE_MS = 12.5;
+export const CAPTURE_PRESSURE_ENCODE_MS = 15.5;
 export const CAPTURE_RECOVERY_ENCODE_MS = 8;
 export const CAPTURE_TARGET_FPS = 60;
 
