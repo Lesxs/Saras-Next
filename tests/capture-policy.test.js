@@ -4,13 +4,15 @@ import { CaptureLoadController, CAPTURE_PRESSURE_ENCODE_MS } from "../src/core/c
 
 test("reduz gradualmente antes de saturar o orçamento de 16,67 ms", () => {
   const c = new CaptureLoadController(60);
-  assert.equal(CAPTURE_PRESSURE_ENCODE_MS, 12.5);
-  assert.equal(c.observe({ qualityLimitationReason: "none", encodeMs: 13, fps: 60 }), null);
-  assert.equal(c.observe({ qualityLimitationReason: "none", encodeMs: 13, fps: 60 }), null);
-  assert.equal(c.observe({ qualityLimitationReason: "none", encodeMs: 13, fps: 60 }), 45);
-  c.observe({ qualityLimitationReason: "cpu", encodeMs: 15, fps: 45 });
-  c.observe({ qualityLimitationReason: "cpu", encodeMs: 15, fps: 45 });
-  assert.equal(c.observe({ qualityLimitationReason: "cpu", encodeMs: 15, fps: 45 }), 30);
+  assert.equal(CAPTURE_PRESSURE_ENCODE_MS, 15.5);
+  for (let i = 0; i < 5; i++) assert.equal(c.observe({ qualityLimitationReason: "none", encodeMs: 13, fps: 60 }), null);
+  assert.equal(c.currentFps, 60);
+  c.observe({ qualityLimitationReason: "cpu", encodeMs: 16, fps: 60 });
+  c.observe({ qualityLimitationReason: "cpu", encodeMs: 16, fps: 60 });
+  assert.equal(c.observe({ qualityLimitationReason: "cpu", encodeMs: 16, fps: 60 }), 45);
+  c.observe({ qualityLimitationReason: "cpu", encodeMs: 16, fps: 45 });
+  c.observe({ qualityLimitationReason: "cpu", encodeMs: 16, fps: 45 });
+  assert.equal(c.observe({ qualityLimitationReason: "cpu", encodeMs: 16, fps: 45 }), 30);
 });
 test("recupera gradualmente após oito amostras estáveis", () => {
   const c = new CaptureLoadController(30);
