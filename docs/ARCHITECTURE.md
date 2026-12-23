@@ -21,7 +21,9 @@ A mídia usa malha P2P: cada pessoa que transmite envia seu fluxo diretamente ao
 Com três transmissores ativos, cada computador pode enviar até dois fluxos e receber até dois. O upload agregado depende do bitrate por conexão e da rede. A topologia não é SFU: não há servidor retransmitindo mídia.
 
 ## ICE e limites
-A lista ICE usa Cloudflare STUN e Google STUN. STUN descobre candidatos, não encaminha mídia e não substitui TURN. TURN foi excluído para manter custo zero. Algumas redes com NAT simétrico, firewall ou UDP bloqueado não conectarão diretamente.
+A lista ICE usa somente Cloudflare STUN e Google STUN. STUN descobre candidatos, não encaminha mídia e não substitui TURN. Nenhuma URL TURN é configurada. A política ICE fica explicitamente em `all` porque a API WebRTC não oferece um valor "direct-only": ela aceita `all` ou `relay`; como a lista contém exclusivamente STUN, não há servidor que possa produzir candidatos relay. A sessão também inspeciona o par ICE selecionado por `getStats()`. Se um candidato local ou remoto aparecer como `relay`, a chamada é encerrada, o evento `ROOM_RELAY_ROUTE_BLOCKED` é registrado e não há fallback. Rotas diretas registram somente o tipo de candidato e protocolo, nunca endereços IP.
+
+PeerJS Cloud permanece como sinalização gratuita para descoberta e troca de informações de negociação; não transporta vídeo ou áudio. Portanto, não existe servidor de mídia/retransmissão, mas ainda existe um serviço de sinalização. Algumas redes com NAT simétrico, firewall restritivo ou UDP bloqueado não conectarão diretamente.
 
 O limite de três participantes reduz o custo de malha e permite que cada participante transmita ao mesmo tempo. Não é garantia de 1080p60 em qualquer PC ou rede. Se todos transmitirem em 6 Mbps por par, cada computador poderá enviar até aproximadamente 12 Mbps, sem contar overhead.
 
