@@ -25,8 +25,9 @@ export function getSelectedCandidateRoute(report) {
 
   const local = typeof report.get === "function" ? report.get(selectedPair.localCandidateId) : null;
   const remote = typeof report.get === "function" ? report.get(selectedPair.remoteCandidateId) : null;
-  const localCandidateType = local?.candidateType || null;
-  const remoteCandidateType = remote?.candidateType || null;
+  if (!local || !remote) return null;
+  const localCandidateType = local.candidateType || null;
+  const remoteCandidateType = remote.candidateType || null;
 
   return {
     localCandidateType,
