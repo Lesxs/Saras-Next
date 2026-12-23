@@ -1,15 +1,9 @@
 import Peer from "peerjs";
 import { CaptureLoadController } from "./capture-policy.js";
+import { DIRECT_ICE_CONFIG, getSelectedCandidateRoute } from "./ice-policy.js";
 
 export const MAX_ROOM_PARTICIPANTS = 3;
-export const ICE_CONFIG = {
-  iceServers: [
-    { urls: "stun:stun.cloudflare.com:3478" },
-    { urls: "stun:stun.l.google.com:19302" },
-    { urls: "stun:stun1.l.google.com:19302" }
-  ],
-  iceCandidatePoolSize: 4
-};
+export const ICE_CONFIG = DIRECT_ICE_CONFIG;
 
 function waitForOpen(peer, timeoutMs = 12000) {
   return new Promise((resolve, reject) => {
@@ -46,6 +40,7 @@ export class RoomSession {
     this.dummyAudioContexts = new Map();
     this.statsTimer = null;
     this.previousStats = new Map();
+    this.routeStates = new WeakMap();
     this.captureLoadController = new CaptureLoadController(60);
     this.captureAdjustmentPending = false;
     this.captureAdaptationUnavailable = false;
@@ -445,6 +440,29 @@ export class RoomSession {
       if (!pc || pc.connectionState === "closed") continue;
       try {
         const report = await pc.getStats();
+        const route = getSelectedCandidateRoute(report);
+        if (route) {
+          const routeSignature = [route.localCandidateType, route.remoteCandidateType, route.protocol].join("/");
+          if (this.routeStates.get(call) !== routeSignature) {
+            this.routeStates.set(call, routeSignature);
+            if (route.isRelay) {
+              this.diagnostics?.record("ROOM_RELAY_ROUTE_BLOCKED", {
+                slot: this.slotFromId(call.peer),
+                localCandidateType: route.localCandidateType,
+                remoteCandidateType: route.remoteCandidateType
+              });
+              this.onStatus("Uma rota de retransmissão foi detectada e bloqueada. O S.A.R.A.S. Next aceita somente conexões diretas; esta rede pode não permitir P2P.", "error");
+              call.close();
+              continue;
+            }
+            this.diagnostics?.record("ROOM_DIRECT_ROUTE_SELECTED", {
+              slot: this.slotFromId(call.peer),
+              localCandidateType: route.localCandidateType,
+              remoteCandidateType: route.remoteCandidateType,
+              protocol: route.protocol
+            });
+          }
+        }
         let video = null, pair = null;
         report.forEach(stat => {
           if ((stat.type === "inbound-rtp" || stat.type === "outbound-rtp") &&

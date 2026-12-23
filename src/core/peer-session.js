@@ -1,13 +1,7 @@
 import Peer from "peerjs";
+import { DIRECT_ICE_CONFIG } from "./ice-policy.js";
 
-export const ICE_CONFIG = {
-  iceServers: [
-    { urls: "stun:stun.cloudflare.com:3478" },
-    { urls: "stun:stun.l.google.com:19302" },
-    { urls: "stun:stun1.l.google.com:19302" }
-  ],
-  iceCandidatePoolSize: 4
-};
+export const ICE_CONFIG = DIRECT_ICE_CONFIG;
 const MAX_VIEWERS = 6;
 
 function waitForOpen(peer, timeoutMs = 15000) {
