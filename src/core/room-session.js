@@ -347,7 +347,7 @@ export class RoomSession {
       for (const sender of senders) {
         applyDirectVideoSenderPolicy(sender, { width, recipients }).then(applied => {
           if (applied) this.diagnostics?.record("ROOM_VIDEO_SENDER_TUNED", {
-            width, recipients, maxBitratePerPeer: Math.floor((width >= 1600 ? 6000000 : 3500000) / recipients), maxFramerate: 60
+            width, recipients, maxBitratePerPeer: Math.floor((width >= 1600 ? 12000000 : 8000000) / recipients), maxFramerate: 60
           });
         }).catch(error => this.diagnostics?.record("ROOM_VIDEO_SENDER_POLICY_FAILED", {
           message: error?.message || "Falha ao ajustar o encoder"
