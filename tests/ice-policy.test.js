@@ -34,6 +34,39 @@ test("identifica rota relay para bloqueio", () => {
   assert.equal(getSelectedCandidateRoute(report).isRelay, true);
 });
 
+test("prioriza o par selecionado sobre pares nomeados antigos", () => {
+  const report = new Map([
+    ["old", { type: "candidate-pair", nominated: true, state: "succeeded", localCandidateId: "relay", remoteCandidateId: "remote" }],
+    ["active", { type: "candidate-pair", selected: true, localCandidateId: "host", remoteCandidateId: "remote" }],
+    ["relay", { type: "local-candidate", candidateType: "relay", protocol: "udp" }],
+    ["host", { type: "local-candidate", candidateType: "host", protocol: "udp" }],
+    ["remote", { type: "remote-candidate", candidateType: "srflx", protocol: "udp" }]
+  ]);
+  assert.equal(getSelectedCandidateRoute(report).localCandidateType, "host");
+});
+
+test("usa o ID do par selecionado no relatório de transporte", () => {
+  const report = new Map([
+    ["transport", { type: "transport", selectedCandidatePairId: "active" }],
+    ["active", { type: "candidate-pair", localCandidateId: "local", remoteCandidateId: "remote" }],
+    ["local", { type: "local-candidate", candidateType: "prflx", protocol: "udp" }],
+    ["remote", { type: "remote-candidate", candidateType: "host", protocol: "udp" }]
+  ]);
+  assert.equal(getSelectedCandidateRoute(report).localCandidateType, "prflx");
+});
+
+test("não escolhe entre vários pares nomeados ambíguos", () => {
+  const report = new Map([
+    ["one", { type: "candidate-pair", nominated: true, state: "succeeded", localCandidateId: "l1", remoteCandidateId: "r1" }],
+    ["two", { type: "candidate-pair", nominated: true, state: "succeeded", localCandidateId: "l2", remoteCandidateId: "r2" }],
+    ["l1", { type: "local-candidate", candidateType: "host" }],
+    ["r1", { type: "remote-candidate", candidateType: "host" }],
+    ["l2", { type: "local-candidate", candidateType: "srflx" }],
+    ["r2", { type: "remote-candidate", candidateType: "srflx" }]
+  ]);
+  assert.equal(getSelectedCandidateRoute(report), null);
+});
+
 test("retorna null enquanto não houver par ICE selecionado", () => {
   assert.equal(getSelectedCandidateRoute(new Map()), null);
 });
