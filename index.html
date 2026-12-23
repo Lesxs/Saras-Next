@@ -1,62 +1,47 @@
 <!doctype html>
 <html lang="pt-BR">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#09070f">
-<meta name="description" content="Salas privadas para compartilhar tela em tempo real.">
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0912"><meta name="description" content="Salas privadas para compartilhar tela em tempo real, com conexão direta entre participantes.">
 <link rel="manifest" href="%BASE_URL%manifest.webmanifest">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<title>Saras Next — Salas privadas</title>
+<title>Saras Next — Compartilhe em particular</title>
 </head>
 <body>
-<div class="ambient ambient-one"></div><div class="ambient ambient-two"></div><div class="ambient ambient-three"></div>
+<div class="ambient ambient-one" aria-hidden="true"></div><div class="ambient ambient-two" aria-hidden="true"></div><div class="ambient ambient-three" aria-hidden="true"></div>
 <main class="shell">
 <header class="topbar">
-  <a class="brand brand-next" href="./" aria-label="Saras Next início"><span class="brand-emblem" aria-hidden="true"><svg viewBox="0 0 44 44" fill="none"><path d="M31.8 13.2C29.3 9.9 25.9 8.2 21.8 8.2c-6.2 0-10.4 3.4-10.4 8.1 0 4.4 3.5 6.4 10.5 7.7 7.1 1.3 10.7 3.4 10.7 8 0 4.7-4.5 8-11 8-4.8 0-8.8-1.8-11.6-5.3" stroke="url(#sarasLogoGradient)" stroke-width="3.4" stroke-linecap="round"/><path d="M12 12.2h.1M32 31.8h.1" stroke="#E2C8FF" stroke-width="4.5" stroke-linecap="round"/><defs><linearGradient id="sarasLogoGradient" x1="9" y1="8" x2="36" y2="38" gradientUnits="userSpaceOnUse"><stop stop-color="#E1C7FF"/><stop offset=".52" stop-color="#B98AFF"/><stop offset="1" stop-color="#8950E8"/></linearGradient></defs></svg></span><span class="brand-name">Saras <strong>Next</strong></span></a>
-  <div class="topbar-right"><span class="secure-label"><i></i> CONEXÃO P2P</span><span class="version">BETA 0.2</span></div>
+<a class="brand brand-next" href="./" aria-label="Saras Next — início"><span class="brand-emblem" aria-hidden="true"><svg viewBox="0 0 44 44" fill="none"><path d="M31.8 13.2C29.3 9.9 25.9 8.2 21.8 8.2c-6.2 0-10.4 3.4-10.4 8.1 0 4.4 3.5 6.4 10.5 7.7 7.1 1.3 10.7 3.4 10.7 8 0 4.7-4.5 8-11 8-4.8 0-8.8-1.8-11.6-5.3" stroke="url(#sarasLogoGradient)" stroke-width="3.4" stroke-linecap="round"/><path d="M12 12.2h.1M32 31.8h.1" stroke="#E2C8FF" stroke-width="4.5" stroke-linecap="round"/><defs><linearGradient id="sarasLogoGradient" x1="9" y1="8" x2="36" y2="38" gradientUnits="userSpaceOnUse"><stop stop-color="#F0DEFF"/><stop offset=".52" stop-color="#C49BFF"/><stop offset="1" stop-color="#8B5BD6"/></linearGradient></defs></svg></span><span class="brand-lockup"><span class="brand-name">Saras <strong>Next</strong></span><span class="brand-caption">PRIVATE STREAMING</span></span></a>
+<div class="topbar-right"><span class="secure-label"><i aria-hidden="true"></i> CONEXÃO DIRETA P2P</span><span class="version">BETA 0.2</span></div>
 </header>
 <section class="intro">
-  <div class="eyebrow"><span class="eyebrow-line"></span> UM ESPAÇO PRIVADO PARA COMPARTILHAR</div>
-  <h1>Compartilhe o momento<span>.</span></h1>
-  <p>Crie uma sala com um código e reúna até três pessoas. Cada participante pode transmitir a própria tela e assistir às outras transmissões.</p>
+<div class="eyebrow"><span class="eyebrow-line"></span> SEU ESPAÇO. SUA CONEXÃO. SEU CONTROLE.</div>
+<h1>A tela aproxima.<br><span>O momento é compartilhado.</span></h1>
+<p>Crie uma sala privada, convide até duas pessoas e compartilhe sua tela em tempo real. Sem cadastro e com mídia transmitida diretamente entre os dispositivos quando a rede permite.</p>
+<div class="intro-points"><span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m4 10 4 4 8-8"/></svg> Até 3 participantes</span><span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m4 10 4 4 8-8"/></svg> Conexão P2P</span><span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m4 10 4 4 8-8"/></svg> Sem cadastro</span></div>
 </section>
-<section class="workspace" aria-label="Sala privada">
-  <div class="workspace-top"><div><span class="section-kicker">SALA PRIVADA</span><h2>Entrar ou criar uma sala</h2></div><span class="private-tag"><span></span> P2P DIRETO</span></div>
-  <div class="room-entry">
-    <label for="room-code">Código da sala</label>
-    <div class="input-row"><input id="room-code" type="text" minlength="6" maxlength="32" autocomplete="off" spellcheck="false" placeholder="Digite um código ou gere um novo"><button id="generate-room" class="button button-quiet" type="button">Gerar código</button></div>
-    <p class="hint">Compartilhe o mesmo código com as outras pessoas. Ele será lembrado neste dispositivo.</p>
-    <div class="room-actions"><button id="enter-room" class="button button-primary" type="button">Entrar na sala <span>→</span></button><button id="leave-room" class="button button-danger hidden" type="button">Sair da sala</button><button id="copy-room" class="button button-quiet hidden" type="button">Copiar código</button></div>
-  </div>
-  <div class="saved-section"><div class="saved-heading"><span>SUAS SALAS RECENTES</span><span class="saved-caption">SALVAS NESTE DISPOSITIVO</span></div><div id="saved-rooms" class="saved-rooms"></div><p id="saved-empty" class="saved-empty">Os códigos usados aparecerão aqui.</p></div>
-  <div class="tabs" role="tablist" aria-label="Área da sala">
-    <button class="tab active" id="tab-transmit" role="tab" aria-selected="true" data-mode="transmit"><span class="tab-icon">↗</span><span><b>Transmitir</b><small>Compartilhar sua tela</small></span></button>
-    <button class="tab" id="tab-watch" role="tab" aria-selected="false" data-mode="watch"><span class="tab-icon">▷</span><span><b>Assistir</b><small>Ver a sala</small></span></button>
-  </div>
-  <section id="transmit-panel" class="panel">
-    <div class="panel-copy"><h3>Sua transmissão</h3><p id="share-description">Entre em uma sala para compartilhar sua tela com os outros participantes.</p></div>
-    <div class="actions"><button id="start-host" class="button button-primary hidden" type="button">Compartilhar minha tela <span>↗</span></button><button id="stop-host" class="button button-danger hidden" type="button">Parar de compartilhar</button></div>
-  </section>
-  <section id="watch-panel" class="panel hidden">
-    <div class="panel-copy"><h3>Transmissões da sala</h3><p>Quando alguém começar a compartilhar, a imagem aparecerá na área abaixo. Você também pode transmitir, se estiver em um computador.</p></div>
-    <p class="hint mobile-hint">No Android, a participação é somente para assistir.</p>
-  </section>
-  <section id="room-live" class="room-live hidden">
-    <div class="live-heading"><div><span class="section-kicker">PARTICIPANTES</span><h3>Ao vivo na sala</h3></div><span class="count" id="participant-count">0/3</span></div>
-    <div id="participants-list" class="participants-list"></div>
-    <div id="stream-grid" class="stream-grid">
-      <article id="local-preview-wrap" class="stream-tile local-tile hidden"><video id="local-preview" autoplay muted playsinline></video><div class="stream-caption"><i></i> Sua tela · Prévia local</div></article>
-    </div>
-    <p class="hint">O vídeo e o áudio são enviados diretamente entre os dispositivos quando a rede permite conexão P2P.</p>
-  </section>
-  <div class="status-line" aria-live="polite"><span class="status-indicator" id="status-indicator"></span><span id="status-text">Informe um código para entrar ou criar uma sala.</span></div>
+<section class="workspace" aria-label="Painel da sala privada">
+<div class="workspace-top"><div class="workspace-title"><span class="section-kicker">ÁREA DE CONEXÃO</span><h2>Entre na sua sala</h2><p>Use um código existente ou crie um novo em segundos.</p></div><div class="private-tag"><span aria-hidden="true"></span><svg viewBox="0 0 18 18" aria-hidden="true"><rect x="3.5" y="7.5" width="11" height="8" rx="2"/><path d="M6 7.5V5a3 3 0 0 1 6 0v2.5"/></svg> PRIVADA</div></div>
+<div class="room-entry">
+<label for="room-code">Código da sala</label>
+<div class="input-row"><div class="input-wrap"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="14" height="14" rx="3"/><path d="M7 7h.01M10 7h.01M13 7h.01M7 10h.01M10 10h.01M13 10h.01M7 13h.01M10 13h.01M13 13h.01"/></svg><input id="room-code" type="text" minlength="6" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Ex.: noite-de-jogos-2026" aria-describedby="room-code-hint"></div><button id="generate-room" class="button button-secondary" type="button"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v14M3 10h14"/></svg><span>Gerar código</span></button></div>
+<p class="hint" id="room-code-hint">Todas as pessoas devem usar exatamente o mesmo código. Ele fica salvo neste dispositivo.</p>
+<div class="room-actions"><button id="enter-room" class="button button-primary" type="button"><span>Entrar na sala</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12M10 4l6 6-6 6"/></svg></button><button id="leave-room" class="button button-danger hidden" type="button"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 7 13 13M13 7l-6 6"/></svg><span>Sair da sala</span></button><button id="copy-room" class="button button-secondary hidden" type="button"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M13 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/></svg><span>Copiar código</span></button></div>
+</div>
+<div class="saved-section"><div class="saved-heading"><span>ACESSO RÁPIDO</span><span class="saved-caption">SALAS RECENTES NESTE DISPOSITIVO</span></div><div id="saved-rooms" class="saved-rooms"></div><p id="saved-empty" class="saved-empty">Suas salas recentes aparecerão aqui.</p></div>
+<div class="mode-area"><div class="mode-heading"><span class="section-kicker">O QUE VOCÊ DESEJA FAZER?</span></div>
+<div class="tabs" role="tablist" aria-label="Modo de participação">
+<button class="tab active" id="tab-transmit" role="tab" aria-selected="true" aria-controls="transmit-panel" data-mode="transmit" type="button"><span class="tab-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2.5"/><path d="M8 21h8M12 17v4M9 10l3-3 3 3M12 7v7"/></svg></span><span class="tab-copy"><b>Transmitir</b><small>Compartilhar sua tela</small></span><span class="tab-chevron" aria-hidden="true">↗</span></button>
+<button class="tab" id="tab-watch" role="tab" aria-selected="false" aria-controls="watch-panel" data-mode="watch" type="button"><span class="tab-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m10 9 5 3-5 3z"/></svg></span><span class="tab-copy"><b>Assistir</b><small>Acompanhar a sala</small></span><span class="tab-chevron" aria-hidden="true">↗</span></button>
+</div></div>
+<section id="transmit-panel" class="panel" role="tabpanel" aria-labelledby="tab-transmit"><div class="panel-copy"><div class="panel-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2.5"/><path d="M8 21h8M12 17v4M12 8v6m-3-3 3-3 3 3"/></svg></div><div><h3>Sua transmissão</h3><p id="share-description">Entre em uma sala para compartilhar sua tela com os outros participantes.</p></div></div><div class="actions"><button id="start-host" class="button button-primary hidden" type="button"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="11" rx="2"/><path d="M7 17h6m-3-2v2M10 6v6m-3-3 3-3 3 3"/></svg><span>Compartilhar minha tela</span></button><button id="stop-host" class="button button-danger hidden" type="button"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="5" y="5" width="10" height="10" rx="2"/></svg><span>Parar de compartilhar</span></button></div></section>
+<section id="watch-panel" class="panel hidden" role="tabpanel" aria-labelledby="tab-watch"><div class="panel-copy"><div class="panel-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m10 9 5 3-5 3z"/></svg></div><div><h3>Transmissões da sala</h3><p>As telas compartilhadas pelos participantes aparecerão aqui assim que estiverem disponíveis.</p></div></div><p class="hint mobile-hint">No Android, a participação é somente para assistir.</p></section>
+<section id="room-live" class="room-live hidden"><div class="live-heading"><div><span class="section-kicker">SALA EM ANDAMENTO</span><h3>Participantes conectados</h3></div><span class="count" id="participant-count">0/3</span></div><div id="participants-list" class="participants-list"></div><div id="stream-grid" class="stream-grid"><article id="local-preview-wrap" class="stream-tile local-tile hidden"><video id="local-preview" autoplay muted playsinline></video><div class="stream-caption"><i></i> Sua tela · Prévia local</div></article></div><p class="hint">O vídeo e o áudio seguem diretamente entre os dispositivos quando a rede permite a conexão P2P.</p></section>
+<div class="status-line" aria-live="polite" aria-atomic="true"><span class="status-indicator" id="status-indicator"></span><span id="status-text">Informe um código para entrar ou criar uma sala.</span></div>
 </section>
-<section class="metrics hidden" id="metrics" aria-live="polite"><div class="metrics-head"><div><span class="section-kicker">DESEMPENHO</span><h2>Diagnóstico da conexão</h2></div><span id="metrics-role">—</span></div><div class="metric-grid"><div class="metric"><span>FPS</span><strong id="metric-fps">—</strong></div><div class="metric"><span>Codificação</span><strong id="metric-encode">—</strong></div><div class="metric"><span>Latência RTT</span><strong id="metric-rtt">—</strong></div><div class="metric"><span>Perda de pacotes</span><strong id="metric-loss">—</strong></div></div><p class="hint">As métricas dependem do suporte do navegador e das conexões ativas.</p><button id="copy-diagnostics" class="text-button" type="button">Exportar diagnóstico técnico ↗</button></section>
-<footer class="footer"><span class="footer-brand">SARAS NEXT <span>— PRIVATE STREAMING</span></span><span>WebRTC · Até 3 participantes · Android espectador</span></footer>
+<section class="metrics hidden" id="metrics" aria-live="polite"><div class="metrics-head"><div><span class="section-kicker">MONITORAMENTO</span><h2>Desempenho da conexão</h2></div><span id="metrics-role">—</span></div><div class="metric-grid"><div class="metric"><span>FPS</span><strong id="metric-fps">—</strong></div><div class="metric"><span>Codificação</span><strong id="metric-encode">—</strong></div><div class="metric"><span>Latência RTT</span><strong id="metric-rtt">—</strong></div><div class="metric"><span>Perda de pacotes</span><strong id="metric-loss">—</strong></div></div><p class="hint">As métricas variam conforme o navegador, o dispositivo e a rede.</p><button id="copy-diagnostics" class="text-button" type="button"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v10m-4-4 4 4 4-4M4 15v2h12v-2"/></svg> Exportar diagnóstico técnico</button></section>
+<footer class="footer"><div class="footer-brand"><span class="footer-mark">S</span><span><strong>SARAS NEXT</strong><small>PRIVATE STREAMING</small></span></div><div class="footer-meta"><span>WebRTC · P2P direto</span><span>Até 3 participantes · Android espectador</span></div></footer>
 </main>
 <script type="module" src="/src/main.js"></script>
-</body>
-</html>
+</body></html>
