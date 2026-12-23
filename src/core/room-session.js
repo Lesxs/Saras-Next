@@ -139,6 +139,12 @@ export class RoomSession {
     this.signalingReconnectInFlight = false;
     this.diagnostics?.record("ROOM_SIGNALING_RESTORED", { id: id || this.peer?.id || null });
     if (this.discoveryTimer) {
+      for (const [peerId, connection] of this.connections) {
+        if (!connection.open) {
+          this.connections.delete(peerId);
+          try { connection.close(); } catch {}
+        }
+      }
       for (let slot = 0; slot < MAX_ROOM_PARTICIPANTS; slot++) {
         if (slot !== this.slot) this.connectToSlot(slot);
       }
@@ -197,7 +203,12 @@ export class RoomSession {
   connectToSlot(slot) {
     if (!this.peer || this.closed || !this.peer.open || this.peer.disconnected || this.peer.destroyed) return;
     const targetId = this.slotId(slot);
-    if (this.connections.has(targetId)) return;
+    const existing = this.connections.get(targetId);
+    if (existing?.open) return;
+    if (existing) {
+      this.connections.delete(targetId);
+      try { existing.close(); } catch {}
+    }
     const connection = this.peer.connect(targetId, { reliable: true, serialization: "json", metadata: { initiatorSlot: this.slot } });
     this.handleConnection(connection, true);
   }
@@ -581,7 +592,9 @@ export class RoomSession {
         let video = null, pair = null;
         report.forEach(stat => {
           if ((stat.type === "inbound-rtp" || stat.type === "outbound-rtp") &&
-              (stat.kind === "video" || stat.mediaType === "video") && !stat.isRemote) video = stat;
+              (stat.kind === "video" || stat.mediaType === "video") && !stat.isRemote &&
+              (stat.frameWidth == null || stat.frameWidth >= 64) &&
+              (stat.frameHeight == null || stat.frameHeight >= 64)) video = stat;
           if (stat.type === "candidate-pair" && (stat.selected || stat.nominated && stat.state === "succeeded")) pair = stat;
         });
         if (!video) continue;
@@ -595,6 +608,14 @@ export class RoomSession {
           ? (video.totalEncodeTime - previous.totalEncodeTime) * 1000 / (video.framesEncoded - previous.framesEncoded) : null;
         const rtt = pair?.currentRoundTripTime == null ? null : pair.currentRoundTripTime * 1000;
         this.onStats({ role: video.type === "outbound-rtp" ? "transmitter" : "viewer", fps, encodeMs, rtt, loss: null });
+        this.diagnostics?.record("ROOM_VIDEO_FPS_SAMPLE", {
+          role: video.type === "outbound-rtp" ? "transmitter" : "viewer",
+          slot: this.slotFromId(call.peer), fps,
+          reportedFps: Number.isFinite(video.framesPerSecond) ? video.framesPerSecond : null,
+          width: video.frameWidth || null, height: video.frameHeight || null,
+          qualityLimitationReason: video.qualityLimitationReason || null,
+          targetBitrate: video.targetBitrate || null
+        });
         if (video.type === "outbound-rtp") {
           const observation = {
             qualityLimitationReason: video.qualityLimitationReason || "none",
