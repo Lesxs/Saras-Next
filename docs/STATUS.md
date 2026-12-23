@@ -1,6 +1,6 @@
 # Estado do projeto
 
-Atualizado em 2026-12-19.
+Atualizado em 2026-12-23.
 
 ## Implementado
 - Repositório independente; projeto anterior preservado.
